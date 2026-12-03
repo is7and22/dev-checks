@@ -208,7 +208,7 @@ class PreCommitFrameworkTest(unittest.TestCase):
             cwd=self.repo, env=env, capture_output=True, text=True,
         )
         with open(os.path.join(self.repo, "docs/product/story-map.md"), encoding="utf-8") as f:
-            self.assertIn("A-UC01 登入（第一版，1 個場景）", f.read(), r.stdout + r.stderr)
+            self.assertIn("A-UC01 登入</b><br/>第一版 · 1 個場景", f.read(), r.stdout + r.stderr)
 
         git(self.repo, "add", "-A")
         code, out = self.pre_commit("try-repo", self.snapshot, "story-map-diagram", "--all-files")

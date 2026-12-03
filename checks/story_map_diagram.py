@@ -1,7 +1,7 @@
-"""story-map-diagram：從故事地圖的功能表產生範圍思維導圖（Mermaid mindmap）。
+"""story-map-diagram：從故事地圖的功能表產生範圍樹狀圖（Mermaid flowchart，由左往右）。
 
 讀 `docs/product/story-map.md` 的功能表、`docs/product/use-cases/` 的檔名與 feature 檔的
-use case tag，算出一張 mindmap，跟 story-map.md 裡的標記區塊比對。
+use case tag，算出一張樹狀圖，跟 story-map.md 裡的標記區塊比對。
 
 預設 check 模式：不同或沒有區塊就失敗，印出更新指令。`--write`（或環境變數
 STORY_MAP_DIAGRAM_WRITE=1）才寫回 story-map.md。沒有 story-map.md 的項目直接通過。
@@ -35,8 +35,34 @@ H1 = re.compile(r"^ {0,3}#\s+(.*?)\s*#*\s*$")
 VERSION_SPLIT = re.compile(r"[，,（(；;、：:\s]")
 TITLE_SPLIT = re.compile(r"[：:]")
 INDENT = "  "
-# 預設放射狀版面把同一模組的節點散在四周，看不出順序；tidy-tree 由上到下照順序排
-FRONTMATTER = ("---", "config:", "  layout: tidy-tree", "---")
+# 會放進文件列印：黑白灰，版本靠框線區分，不靠顏色
+FRONTMATTER = (
+    "---",
+    "config:",
+    "  theme: base",
+    "  themeVariables:",
+    "    fontSize: 15px",
+    '    primaryColor: "#ffffff"',
+    '    primaryBorderColor: "#525252"',
+    '    lineColor: "#525252"',
+    '    primaryTextColor: "#000000"',
+    "  flowchart:",
+    "    curve: step",
+    "    wrappingWidth: 420",
+    "    nodeSpacing: 14",
+    "    rankSpacing: 40",
+    "---",
+)
+CLASS_DEFS = (
+    ("root", "fill:#000000,color:#ffffff,stroke:#000000"),
+    ("mod", "fill:#e5e5e5,stroke:#000000,color:#000000"),
+    ("v1", "fill:#ffffff,stroke:#000000,stroke-width:2px,color:#000000"),
+    ("v2", "fill:#ffffff,stroke:#737373,stroke-width:1px,color:#000000"),
+    ("unset", "fill:#ffffff,stroke:#000000,stroke-width:1px,stroke-dasharray:6 3,color:#000000"),
+    ("todo", "fill:#ffffff,stroke:#a3a3a3,stroke-width:1px,stroke-dasharray:2 2,color:#737373"),
+)
+FIRST_VERSION = "第一版"
+LATER_VERSION = re.compile(r"^第\S+版$")
 BOM = "\ufeff"
 
 
@@ -150,18 +176,31 @@ def scenario_counts(root):
     return counts
 
 
+def version_class(word):
+    """第一版 v1；其他「第N版」v2；不是「第N版」的（例「未經版本線」）unset。"""
+    if word == FIRST_VERSION:
+        return "v1"
+    if LATER_VERSION.match(word):
+        return "v2"
+    return "unset"
+
+
 def build_tree(title, features, names, counts):
-    """回傳 (根, [(模組, [節點文字])])。"""
+    """回傳 (根, [(模組, [(標題, 第二行, class)])])。"""
     modules = {}
     for module, feature, version, codes in features:
         nodes = modules.setdefault(module, ([], []))
         word = first_word(version)
         if not codes:
-            nodes[1].append("{}（{}，未展開）".format(feature, word))
+            nodes[1].append((feature, "{} · 未展開".format(word), "todo"))
         for code in codes:
             name = use_case_name(code, names) or feature
-            text = "{} {}（{}，{} 個場景）".format(code, name, word, counts.get(code, 0))
-            nodes[0].append((code_key(code), text))
+            card = (
+                "{} {}".format(code, name),
+                "{} · {} 個場景".format(word, counts.get(code, 0)),
+                version_class(word),
+            )
+            nodes[0].append((code_key(code), card))
     tree = []
     for module, (with_uc, without_uc) in modules.items():
         first = {}
@@ -172,23 +211,46 @@ def build_tree(title, features, names, counts):
     return title, tree
 
 
-def quote(text):
-    """Mermaid 節點文字：包在 ["…"] 裡，括號冒號照常顯示。
+def escape(text):
+    """欄位來的文字轉成 Mermaid 實體：& < > " 不會被當成 HTML 或字串結尾。
 
-    雙引號轉成實體；反引號換成單引號（["` 開頭會被當成 markdown 字串）；空字串解析不了，換成佔位字。
+    反引號換成單引號（["` 開頭會被當成 markdown 字串）；空字串換成佔位字。
     """
-    text = text.replace('"', "#quot;").replace("`", "'") or "（空）"
+    for ch, entity in (("&", "#amp;"), ("<", "#lt;"), (">", "#gt;"), ('"', "#quot;")):
+        text = text.replace(ch, entity)
+    return text.replace("`", "'") or "（空）"
+
+
+def card(title, second=None):
+    """節點文字：第一行粗體，第二行一般字；包在 ["…"] 裡。"""
+    text = "<b>{}</b>".format(escape(title))
+    if second is not None:
+        text += "<br/>{}".format(escape(second))
     return '["{}"]'.format(text)
 
 
 def render(title, tree):
-    lines = ["```mermaid"] + list(FRONTMATTER) + ["mindmap", INDENT + "root(({}))".format(quote(title)[1:-1])]
+    lines = ["```mermaid"] + list(FRONTMATTER) + ["flowchart LR"]
+    lines.append(INDENT + "root{}".format(card(title)))
+    for i, (module, _) in enumerate(tree, 1):
+        lines.append(INDENT + "m{}{}".format(i, card(module)))
+    for i in range(1, len(tree) + 1):
+        lines.append(INDENT + "root --- m{}".format(i))
+    classes = {}
     n = 0
-    for i, (module, texts) in enumerate(tree, 1):
-        lines.append(INDENT * 2 + "m{}{}".format(i, quote(module)))
-        for text in texts:
+    for i, (_, cards) in enumerate(tree, 1):
+        for head, second, cls in cards:
             n += 1
-            lines.append(INDENT * 3 + "n{}{}".format(n, quote(text)))
+            lines.append(INDENT + "m{} --- n{}{}".format(i, n, card(head, second)))
+            classes.setdefault(cls, []).append("n{}".format(n))
+    for name, style in CLASS_DEFS:
+        lines.append(INDENT + "classDef {} {}".format(name, style))
+    lines.append(INDENT + "class root root")
+    if tree:
+        lines.append(INDENT + "class {} mod".format(",".join("m{}".format(i) for i in range(1, len(tree) + 1))))
+    for name, _ in CLASS_DEFS:
+        if name in classes:
+            lines.append(INDENT + "class {} {}".format(",".join(classes[name]), name))
     lines.append("```")
     return "\n".join([BEGIN] + lines + [END])
 

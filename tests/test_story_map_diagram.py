@@ -101,17 +101,41 @@ EXPECTED = """\
 ```mermaid
 ---
 config:
-  layout: tidy-tree
+  theme: base
+  themeVariables:
+    fontSize: 15px
+    primaryColor: "#ffffff"
+    primaryBorderColor: "#525252"
+    lineColor: "#525252"
+    primaryTextColor: "#000000"
+  flowchart:
+    curve: step
+    wrappingWidth: 420
+    nodeSpacing: 14
+    rankSpacing: 40
 ---
-mindmap
-  root(("示範後台"))
-    m1["帳號"]
-      n1["AC-UC02 建立帳號（第一版，0 個場景）"]
-      n2["AC-UC09 登入後台（第一版，3 個場景）"]
-      n3["AC-UC10 匯出帳號（第二版，2 個場景）"]
-      n4["刪除帳號（第三版，未展開）"]
-    m2["問答"]
-      n5["QA-UC01 與LLM問答（第一版，2 個場景）"]
+flowchart LR
+  root["<b>示範後台</b>"]
+  m1["<b>帳號</b>"]
+  m2["<b>問答</b>"]
+  root --- m1
+  root --- m2
+  m1 --- n1["<b>AC-UC02 建立帳號</b><br/>第一版 · 0 個場景"]
+  m1 --- n2["<b>AC-UC09 登入後台</b><br/>第一版 · 3 個場景"]
+  m1 --- n3["<b>AC-UC10 匯出帳號</b><br/>第二版 · 2 個場景"]
+  m1 --- n4["<b>刪除帳號</b><br/>第三版 · 未展開"]
+  m2 --- n5["<b>QA-UC01 與LLM問答</b><br/>第一版 · 2 個場景"]
+  classDef root fill:#000000,color:#ffffff,stroke:#000000
+  classDef mod fill:#e5e5e5,stroke:#000000,color:#000000
+  classDef v1 fill:#ffffff,stroke:#000000,stroke-width:2px,color:#000000
+  classDef v2 fill:#ffffff,stroke:#737373,stroke-width:1px,color:#000000
+  classDef unset fill:#ffffff,stroke:#000000,stroke-width:1px,stroke-dasharray:6 3,color:#000000
+  classDef todo fill:#ffffff,stroke:#a3a3a3,stroke-width:1px,stroke-dasharray:2 2,color:#737373
+  class root root
+  class m1,m2 mod
+  class n1,n2,n5 v1
+  class n3 v2
+  class n4 todo
 ```
 <!-- /story-map-diagram -->"""
 
@@ -226,7 +250,7 @@ class StoryMapDiagramTest(unittest.TestCase):
         self.write("b/export.feature", FEATURES["b/export.feature"].replace("@slow", "@slow @AC-UC02"))
         code, out = run(self.root)
         self.assertEqual(code, 1, out)
-        self.assertIn("AC-UC02 建立帳號（第一版，1 個場景）", out)
+        self.assertIn("AC-UC02 建立帳號</b><br/>第一版 · 1 個場景", out)
 
     def test_untracked_feature_not_counted(self):
         run(self.root, "--write")
@@ -239,22 +263,53 @@ class StoryMapDiagramTest(unittest.TestCase):
             [("m", "f", "v", ["X-UC10"]), ("m", "f", "v", ["X-UC9"]), ("m", "f", "v", ["X-UC02"])],
             [], {},
         )[1]
-        self.assertEqual([t.split()[0] for t in tree[0][1]], ["X-UC02", "X-UC9", "X-UC10"])
+        self.assertEqual([head.split()[0] for head, _, _ in tree[0][1]], ["X-UC02", "X-UC9", "X-UC10"])
 
-    def test_quote_escapes_double_quote(self):
-        self.assertEqual(story_map_diagram.quote('a "b" (c): d'), '["a #quot;b#quot; (c): d"]')
+    def test_card_escapes_text(self):
+        self.assertEqual(
+            story_map_diagram.card('a "b" <c> & (d): e', "第一版 · 1 個場景"),
+            '["<b>a #quot;b#quot; #lt;c#gt; #amp; (d): e</b><br/>第一版 · 1 個場景"]',
+        )
 
-    def test_block_without_tidy_tree_layout_fails(self):
-        # 版面設定少了也算過期：放射狀版面看不出順序
+    def test_card_empty_and_backtick(self):
+        self.assertEqual(story_map_diagram.card(""), '["<b>（空）</b>"]')
+        self.assertEqual(story_map_diagram.card("`x`"), "[\"<b>'x'</b>\"]")
+
+    def test_version_class(self):
+        self.assertEqual(story_map_diagram.version_class("第一版"), "v1")
+        self.assertEqual(story_map_diagram.version_class("第二版"), "v2")
+        self.assertEqual(story_map_diagram.version_class("第十二版"), "v2")
+        self.assertEqual(story_map_diagram.version_class("未經版本線"), "unset")
+        self.assertEqual(story_map_diagram.version_class("未定"), "unset")
+
+    def test_classes_by_version(self):
+        tree = story_map_diagram.build_tree(
+            "t",
+            [
+                ("m", "a", "第一版（已上線）", ["X-UC01"]),
+                ("m", "b", "第二版，提前做", ["X-UC02"]),
+                ("m", "c", "未經版本線，補登", ["X-UC03"]),
+                ("m", "d", "第二版", []),
+            ],
+            [], {"X-UC03": 13},
+        )[1]
+        self.assertEqual(tree[0][1], [
+            ("X-UC01 a", "第一版 · 0 個場景", "v1"),
+            ("X-UC02 b", "第二版 · 0 個場景", "v2"),
+            ("X-UC03 c", "未經版本線 · 13 個場景", "unset"),
+            ("d", "第二版 · 未展開", "todo"),
+        ])
+        block = story_map_diagram.render("t", tree)
+        self.assertIn("  class n3 unset\n", block)
+        self.assertIn("  class n4 todo\n", block)
+
+    def test_block_without_print_style_fails(self):
+        # 樣式少了也算過期：列印要黑白、版本靠框線區分
         run(self.root, "--write")
-        self.write("docs/product/story-map.md", self.read().replace("---\nconfig:\n  layout: tidy-tree\n---\n", ""))
+        self.write("docs/product/story-map.md", self.read().replace("  class n3 v2\n", ""))
         code, out = run(self.root)
         self.assertEqual(code, 1, out)
-        self.assertIn("layout: tidy-tree", out)
-
-    def test_quote_empty_and_backtick(self):
-        self.assertEqual(story_map_diagram.quote(""), '["（空）"]')
-        self.assertEqual(story_map_diagram.quote("`x`"), "[\"'x'\"]")
+        self.assertIn("class n3 v2", out)
 
     def test_duplicate_code_keeps_first_row(self):
         tree = story_map_diagram.build_tree(
@@ -262,7 +317,7 @@ class StoryMapDiagramTest(unittest.TestCase):
             [("m", "f", "第一版", ["X-UC01"]), ("m", "f", "第二版", ["X-UC01"])],
             [], {},
         )[1]
-        self.assertEqual(tree[0][1], ["X-UC01 f（第一版，0 個場景）"])
+        self.assertEqual(tree[0][1], [("X-UC01 f", "第一版 · 0 個場景", "v1")])
 
     def test_bom_kept_and_block_after_first_paragraph(self):
         self.write("docs/product/story-map.md", "﻿" + STORY_MAP)
