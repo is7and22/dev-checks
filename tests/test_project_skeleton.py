@@ -526,9 +526,6 @@ class GitmodulesParseTest(unittest.TestCase):
             )
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class UseCaseTagTest(SkeletonTestCase):
     """宣告 contracts 時，feature 檔的每個場景要標 use case 編號，編號要有對應的檔。"""
@@ -672,6 +669,15 @@ class UseCaseTagTest(SkeletonTestCase):
         )
         self.assertPasses()
 
+    def test_docstring_fences_must_match(self):
+        # """ 包住的內容裡有 ``` 不算關閉
+        self.feature(
+            "e2e/a.feature",
+            '@AC-UC02\nFeature: 登入\n  Scenario: 一\n    Given x\n      """\n      ```\n      """\n'
+            '  Scenario: 二\n    Given y\n      """\n      @AC-UC99\n      Scenario: 不是場景\n      """\n',
+        )
+        self.assertEqual(self.assertPasses(), "")
+
     def test_use_case_dot_md(self):
         self.use_case("BE-UC03.md")
         self.feature("e2e/a.feature", "@BE-UC03\nFeature: 一\n  Scenario: 一\n    Given x\n")
@@ -685,3 +691,6 @@ class UseCaseTagTest(SkeletonTestCase):
         self.write("project-skeleton.toml", "optional = []\n")
         self.feature("e2e/a.feature", "Feature: 登入\n  Scenario: 一\n    Given x\n")
         self.assertPasses()
+
+if __name__ == "__main__":
+    unittest.main()

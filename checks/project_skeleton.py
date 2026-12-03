@@ -363,14 +363,19 @@ def feature_scenarios(text):
     """
     scenarios = []
     feature_tags, rule_tags, pending = [], [], []
-    in_docstring = False
+    fence = None  # doc string 用哪種符號開頭；只有同一種才關閉
     current = None
     for lineno, line in enumerate(text.lstrip("\ufeff").splitlines(), 1):
         stripped = line.strip()
-        if DOCSTRING.match(stripped):
-            in_docstring = not in_docstring
+        if fence is not None:
+            if stripped.startswith(fence):
+                fence = None
             continue
-        if in_docstring or not stripped or stripped.startswith("#"):
+        m = DOCSTRING.match(stripped)
+        if m:
+            fence = m.group(1)
+            continue
+        if not stripped or stripped.startswith("#"):
             continue
         if stripped.startswith("@"):
             pending.extend(line_tags(stripped, lineno))

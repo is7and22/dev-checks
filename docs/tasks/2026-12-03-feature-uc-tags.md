@@ -49,3 +49,6 @@ authorized: 「feature 檔照這樣標 use case 編號，並加上這條檢查�
 - 發現要改的不只這些，停下來回報 dave-ba
 
 ## 進度
+
+- 14:03 backend-dc-uc-tags：完成。宣告 `contracts` 時加查 `docs/product/story-map.md`、`docs/product/use-cases/`，並逐個場景查 use case tag（Feature／Rule／場景／Outline 底下 Examples 的 tag 合併）；依協調更正，英文與 zh-TW 關鍵字都認，冒號全形半形都收。README 補說明與範例，pyproject 與 README 範例 rev 改 0.3.4。`python3 -m unittest discover -s tests -t .` 120 條綠，`pre-commit run --all-files` 綠
+- diff 審查：唯讀子代理，本 repo 沒有專屬審查 skill，照一般正確性審。必修 0。可修 2 條都已修：doc string 開頭與結尾符號要配對（補測試）、`UseCaseTagTest` 原本在 `if __name__ == "__main__"` 之後，移回檔尾之前。不修：不認 `Scenario Template:`、`Scenarios:`（單子限定關鍵字）；use case 檔看工作目錄、不查子資料夾（與既有 `exists()` 一致）；描述文字行首 `@` 會被當 tag（Gherkin 本來就不該這樣寫）
