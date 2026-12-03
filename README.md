@@ -13,6 +13,8 @@
 | `project-skeleton` | 項目骨架缺了或放錯地方。必要的檔與目錄、宣告了的選配、README 的「目錄」標題與驗收文件指標行、submodule 釘 tag、資料夾名只用英文、feature 檔的 use case 標記；細節見下一節 | 有 |
 | `story-map-diagram` | `docs/product/story-map.md` 裡的範圍導圖（Mermaid mindmap）跟功能表、use case 檔、feature 檔算出來的不同，或沒有導圖；細節見下面 | 有 |
 
+每支檢查都附會紅的測試：放一份違規的檔，確認檢查擋下並說出缺什麼。
+
 ### project-skeleton
 
 項目根目錄要有 `project-skeleton.toml`，宣告選了哪些選配。沒有選配也要有這個檔並寫 `optional = []`，沒有這個檔就失敗。用 TOML 是因為標準函式庫 `tomllib` 讀得了，所以 pre-commit 用的 Python 要 3.11 以上。
@@ -81,7 +83,7 @@ README 查兩件事。一是「目錄」標題在不在。二是宣告了 `accep
 
 讀三樣東西：
 
-- `docs/product/story-map.md`：H1 標題，以及第一張表頭同時含「編號」「模組」「功能」「版本」「對應 use case」的表。每列取模組、功能、版本，與「對應 use case」欄裡所有 `<大寫字母>-UC<數字>` 形式的編號；寫「未展開」的列沒有編號
+- `docs/product/story-map.md`：H1 標題，以及第一張表頭同時含「編號」「模組」「功能」「版本」「對應 use case」的表。每列取模組、功能、版本，與「對應 use case」欄裡所有 `<大寫字母>-UC<數字>` 形式的編號；抓不到編號的列（例如寫「未展開」）算未展開
 - `docs/product/use-cases/`：檔名 `<編號>-<名稱>.md` 的名稱部分當節點名稱；找不到檔就用功能欄
 - `git ls-files '*.feature'` 的每個場景：tag 的算法跟 project-skeleton 一樣（Feature、Rule、場景自己的，Scenario Outline 另加 Examples 的）。場景數是 tag 含該編號的場景個數，場景大綱算一個；沒追蹤的 feature 檔不算
 
@@ -89,14 +91,14 @@ README 查兩件事。一是「目錄」標題在不在。二是宣告了 `accep
 
 - 根：H1 標題冒號前的部分（`faninsights 後台：全貌與故事地圖` → `faninsights 後台`）
 - 第二層：模組，照表中第一次出現的順序
-- 第三層：有 use case 的寫「<編號> <名稱>（<版本>，<N> 個場景）」，依編號排序，前綴相同時比數字（UC09 在 UC10 前）；沒有 use case 的寫「<功能>（<版本>，未展開）」，排在該模組最後，照表的順序
+- 第三層：有 use case 的寫「<編號> <名稱>（<版本>，<N> 個場景）」，依編號排序，前綴相同時比數字（UC09 在 UC10 前）；同一個編號寫在多列時只取第一列；沒有 use case 的寫「<功能>（<版本>，未展開）」，排在該模組最後，照表的順序
 - 版本只取版本欄第一個詞，遇到逗號、括號、分號、頓號、冒號或空白就切：「第二版，2026-12-01 提前做」→「第二版」
-- 節點文字一律包成 `["…"]`，括號、冒號照常顯示；文字裡的 `"` 轉成 `#quot;`
+- 節點文字一律包成 `["…"]`，括號、冒號照常顯示；文字裡的 `"` 轉成 `#quot;`，反引號換成單引號，空的格子寫「（空）」
 
-圖寫在標記區塊裡。第一次寫入時區塊放在 H1 之後第一段之後，之後原地更新：
+圖寫在標記區塊裡。第一次寫入時區塊放在 H1 之後第一段之後，之後原地更新。「第一段」是 H1 之後第一個非空白的連續行：H1 後面直接接小標時，區塊會插在小標之後，所以 H1 後先寫一段說明。檔頭的 BOM 與 CRLF 換行寫回時照原樣保留：
 
 ````md
-<!-- story-map-diagram：自動產生，不要手改。更新：STORY_MAP_DIAGRAM_WRITE=1 pre-commit run story-map-diagram -->
+<!-- story-map-diagram：自動產生，不要手改。更新：STORY_MAP_DIAGRAM_WRITE=1 pre-commit run story-map-diagram --all-files -->
 ```mermaid
 mindmap
   root(("faninsights 後台"))
@@ -110,13 +112,11 @@ mindmap
 預設只比對：算出來的跟區塊不同、或沒有區塊，就失敗並印出更新指令與算出來的內容。更新：
 
 ```sh
-STORY_MAP_DIAGRAM_WRITE=1 pre-commit run story-map-diagram
+STORY_MAP_DIAGRAM_WRITE=1 pre-commit run story-map-diagram --all-files
 git add docs/product/story-map.md
 ```
 
 環境變數 `STORY_MAP_DIAGRAM_WRITE=1` 或參數 `--write` 才寫檔。改了功能表、use case 檔名或 feature 檔的 tag 與場景，圖就會過期，commit 時被擋。沒有 `docs/product/story-map.md` 的項目直接通過；有 story-map.md 但找不到功能表、沒有 H1，或區塊沒有結尾標記，都算失敗。
-
-每支檢查都附會紅的測試：放一份違規的檔，確認檢查擋下並說出缺什麼。
 
 ## 項目怎麼接
 

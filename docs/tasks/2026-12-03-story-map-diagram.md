@@ -63,3 +63,37 @@ authorized: 「要」（2026-12-03，使用者對 dave-ba，回「story-map-diag
 - 發現要改的不只這些，停下來回報 dave-ba
 
 ## 進度
+
+14:34 backend-dc-story-map-diagram：實作與測試完成，`python -m unittest discover -s tests -t .` 134 個綠（含 REQUIRE_PRE_COMMIT=1 的框架測試）
+
+- 新增 `checks/story_map_diagram.py`、`.pre-commit-hooks.yaml` 的 `story-map-diagram`、pyproject 指令；版本 0.4.0（tag 由協調打）
+- 更新指令：`STORY_MAP_DIAGRAM_WRITE=1 pre-commit run story-map-diagram --all-files`（環境變數穿過 pre-commit 到 hook，`tests/test_try_repo.py` 驗過）；直接跑可用 `--write`
+- 節點一律 `id["…"]`，根 `root(("…"))`；文字裡的 `"` 轉 `#quot;`
+- 驗收 2：faninsights clone 到暫存目錄跑 `--write`，產出下列；場景數逐檔 grep 對過（AC-UC01 4、AC-UC02 11、AC-UC03 6、AC-UC04 13、QA-UC01 34+6+6+3+5=54）
+
+  ```
+  mindmap
+    root(("faninsights 後台"))
+      m1["帳號"]
+        n1["AC-UC01 登入後台（第一版，4 個場景）"]
+        n2["AC-UC02 建立帳號（第一版，11 個場景）"]
+        n3["AC-UC03 查看帳號列表（第二版，6 個場景）"]
+        n4["AC-UC04 停用啟用帳號與重設密碼（未經版本線，13 個場景）"]
+      m2["問答"]
+        n5["QA-UC01 與LLM問答（第一版，54 個場景）"]
+        n6["接續過去的對話（第二版，未展開）"]
+  ```
+
+- 驗收 3：沒做。`npx -y @mermaid-js/mermaid-cli` 被本機權限擋下（auto mode 不准下載執行 npm 套件），本機也沒有 mmdc。要請人在 mermaid.live 貼上面那段確認，或放行 npx 後我再跑
+- 驗收 4：暫存副本把「11 個場景」改成 12，check 模式紅（印「跟功能表算出來的不同」與更新指令）；改回綠
+
+14:39 backend-dc-story-map-diagram：diff 審查的必修已修，138 個測試綠，faninsights 副本重跑 `--write` 後 check 綠，節點與場景數跟上面相同
+
+diff 審查：開了唯讀子代理，只給單子路徑與 `origin/main..HEAD`。本項目沒有指定的審查 skill（收尾規則寫「技術 skill：無」），所以照 README「開發」一節與既有檢查的寫法審。結果是必修 2、可修 8。
+
+- 必修 1，已修：檔頭有 BOM 時第一次 `--write` 會拋 StopIteration。改成讀檔時把 BOM 拆出來、寫回時接回；找不到 H1 改成報錯；補了測試
+- 必修 2，已修：更新指令沒帶 `--all-files` 時，pre-commit 會先 stash 沒 stage 的改動，hook 讀到舊內容卻顯示 Passed。更新指令改成帶 `--all-files`。這條指令會寫進各項目的區塊開頭，所以趁打 tag 前改
+- 已修的可修：CRLF 照原檔保留；同一個編號寫在多列只取第一列；空格子寫「（空）」，反引號換成單引號；README 的「未展開」與「第一段」寫法跟程式對齊；通用句「每支檢查都附會紅的測試」移回表格下面；`test_try_repo.py` 的空行
+- 不修：Examples 層 tag 繼承的場景數測試不另補，`feature_scenarios` 是重用的，project-skeleton 已經測過；use case 檔找不到時退回功能欄，因為對不到的編號已由 project-skeleton 擋；`find_block` 不略過 code fence
+- 給協調參考：faninsights 的 AC-F04 版本欄寫「未經版本線，…」，圖上顯示「未經版本線」，跟它版本對照表把 AC-F04 放在第二版不一致。這是 faninsights 的資料問題，這張單不改
+- Mermaid 語法：審查子代理依 mindmap.jison 判斷 `id["…"]`、`root(("…"))` 與 `#quot;` 都支援，但沒有實際轉圖，驗收 3 仍未完成，原因見上

@@ -22,7 +22,8 @@ from checks.project_skeleton import (
 )
 
 WRITE_ENV = "STORY_MAP_DIAGRAM_WRITE"
-UPDATE_COMMAND = "{}=1 pre-commit run story-map-diagram".format(WRITE_ENV)
+# 帶 --all-files：不帶時 pre-commit 先 stash 沒 stage 的改動，hook 讀到舊內容
+UPDATE_COMMAND = "{}=1 pre-commit run story-map-diagram --all-files".format(WRITE_ENV)
 BEGIN = "<!-- story-map-diagram：自動產生，不要手改。更新：{} -->".format(UPDATE_COMMAND)
 BEGIN_PREFIX = "<!-- story-map-diagram"
 END = "<!-- /story-map-diagram -->"
@@ -34,6 +35,7 @@ H1 = re.compile(r"^ {0,3}#\s+(.*?)\s*#*\s*$")
 VERSION_SPLIT = re.compile(r"[，,（(；;、：:\s]")
 TITLE_SPLIT = re.compile(r"[：:]")
 INDENT = "  "
+BOM = "\ufeff"
 
 
 class StoryMapError(Exception):
@@ -160,14 +162,21 @@ def build_tree(title, features, names, counts):
             nodes[0].append((code_key(code), text))
     tree = []
     for module, (with_uc, without_uc) in modules.items():
-        texts = [t for _, t in sorted(dict(with_uc).items())] + without_uc
+        first = {}
+        for key, text in with_uc:
+            first.setdefault(key, text)  # 同一個編號寫在多列，取第一列
+        texts = [t for _, t in sorted(first.items())] + without_uc
         tree.append((module, texts))
     return title, tree
 
 
 def quote(text):
-    """Mermaid 節點文字：包在 ["…"] 裡，括號冒號照常顯示；雙引號轉成實體。"""
-    return '["{}"]'.format(text.replace('"', "#quot;"))
+    """Mermaid 節點文字：包在 ["…"] 裡，括號冒號照常顯示。
+
+    雙引號轉成實體；反引號換成單引號（["` 開頭會被當成 markdown 字串）；空字串解析不了，換成佔位字。
+    """
+    text = text.replace('"', "#quot;").replace("`", "'") or "（空）"
+    return '["{}"]'.format(text)
 
 
 def render(title, tree):
@@ -197,7 +206,9 @@ def find_block(lines):
 
 def insert_at(lines):
     """沒有區塊時插在 H1 之後第一段之後；回傳插入的行索引。"""
-    h1 = next(i for i, line in unfenced(lines) if H1.match(line))
+    h1 = next((i for i, line in unfenced(lines) if H1.match(line)), None)
+    if h1 is None:
+        raise StoryMapError("{} 沒有 H1 標題".format(STORY_MAP))
     i = h1 + 1
     while i < len(lines) and not lines[i].strip():
         i += 1
@@ -227,7 +238,7 @@ def current_block(text):
 
 
 def generate(root, text):
-    lines = text.lstrip("﻿").split("\n")
+    lines = text.split("\n")
     title = parse_title(lines)
     features = parse_features(lines)
     uc_dir = os.path.join(root, USE_CASES)
@@ -239,8 +250,12 @@ def run(root, write):
     path = os.path.join(root, STORY_MAP)
     if not os.path.isfile(path):
         return 0
-    with open(path, encoding="utf-8") as f:
-        text = f.read()
+    # BOM 與換行符號拆出來，內部一律用無 BOM、LF 的文字，寫回時照原樣接回
+    with open(path, encoding="utf-8", newline="") as f:
+        raw = f.read()
+    bom = BOM if raw.startswith(BOM) else ""
+    newline = "\r\n" if "\r\n" in raw else "\n"
+    text = raw[len(bom):].replace("\r\n", "\n")
     try:
         block = generate(root, text)
         existing = current_block(text)
@@ -250,8 +265,13 @@ def run(root, write):
     if existing == block:
         return 0
     if write:
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(updated_text(text, block))
+        try:
+            new = updated_text(text, block)
+        except StoryMapError as e:
+            print(e)
+            return 1
+        with open(path, "w", encoding="utf-8", newline="") as f:
+            f.write(bom + new.replace("\n", newline))
         print("已更新 {} 的圖區塊".format(STORY_MAP))
         return 0
     if existing is None:

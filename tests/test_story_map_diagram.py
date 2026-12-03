@@ -97,7 +97,7 @@ USE_CASES = (
 )
 
 EXPECTED = """\
-<!-- story-map-diagram：自動產生，不要手改。更新：STORY_MAP_DIAGRAM_WRITE=1 pre-commit run story-map-diagram -->
+<!-- story-map-diagram：自動產生，不要手改。更新：STORY_MAP_DIAGRAM_WRITE=1 pre-commit run story-map-diagram --all-files -->
 ```mermaid
 mindmap
   root(("示範後台"))
@@ -183,7 +183,7 @@ class StoryMapDiagramTest(unittest.TestCase):
         code, out = run(self.root)
         self.assertEqual(code, 1, out)
         self.assertIn("沒有圖區塊", out)
-        self.assertIn("更新：STORY_MAP_DIAGRAM_WRITE=1 pre-commit run story-map-diagram", out)
+        self.assertIn("更新：STORY_MAP_DIAGRAM_WRITE=1 pre-commit run story-map-diagram --all-files", out)
         self.assertIn(EXPECTED, out)
 
     def test_write_then_check_passes(self):
@@ -239,6 +239,38 @@ class StoryMapDiagramTest(unittest.TestCase):
 
     def test_quote_escapes_double_quote(self):
         self.assertEqual(story_map_diagram.quote('a "b" (c): d'), '["a #quot;b#quot; (c): d"]')
+
+    def test_quote_empty_and_backtick(self):
+        self.assertEqual(story_map_diagram.quote(""), '["（空）"]')
+        self.assertEqual(story_map_diagram.quote("`x`"), "[\"'x'\"]")
+
+    def test_duplicate_code_keeps_first_row(self):
+        tree = story_map_diagram.build_tree(
+            "t",
+            [("m", "f", "第一版", ["X-UC01"]), ("m", "f", "第二版", ["X-UC01"])],
+            [], {},
+        )[1]
+        self.assertEqual(tree[0][1], ["X-UC01 f（第一版，0 個場景）"])
+
+    def test_bom_kept_and_block_after_first_paragraph(self):
+        self.write("docs/product/story-map.md", "﻿" + STORY_MAP)
+        self.assertEqual(run(self.root, "--write")[0], 0)
+        with open(os.path.join(self.root, "docs/product/story-map.md"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertTrue(text.startswith("﻿# 示範後台"), text[:40])
+        self.assertIn("第二行還是第一段。\n\n" + EXPECTED + "\n\n## 故事地圖", text)
+        self.assertEqual(run(self.root), (0, ""))
+
+    def test_crlf_kept(self):
+        path = os.path.join(self.root, "docs/product/story-map.md")
+        with open(path, "w", encoding="utf-8", newline="") as f:
+            f.write(STORY_MAP.replace("\n", "\r\n"))
+        self.assertEqual(run(self.root, "--write")[0], 0)
+        with open(path, "rb") as f:
+            data = f.read()
+        self.assertEqual(data.count(b"\n"), data.count(b"\r\n"))
+        self.assertIn(EXPECTED.replace("\n", "\r\n").encode("utf-8"), data)
+        self.assertEqual(run(self.root), (0, ""))
 
     def test_unterminated_block_fails(self):
         self.write("docs/product/story-map.md", STORY_MAP + "\n<!-- story-map-diagram 壞掉\n")

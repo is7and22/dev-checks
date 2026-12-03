@@ -188,7 +188,6 @@ class PreCommitFrameworkTest(unittest.TestCase):
         self.assertNotEqual(code, 0, out)
         self.assertIn("放錯：tests/e2e/ → e2e/", out)
 
-
     def test_story_map_diagram_red_then_write_via_env_then_green(self):
         # 更新指令靠環境變數切成寫入：驗它真的穿過 pre-commit 框架到 hook
         self.write(
@@ -214,6 +213,7 @@ class PreCommitFrameworkTest(unittest.TestCase):
         git(self.repo, "add", "-A")
         code, out = self.pre_commit("try-repo", self.snapshot, "story-map-diagram", "--all-files")
         self.assertEqual(code, 0, out)
+
 
 if __name__ == "__main__":
     unittest.main()
