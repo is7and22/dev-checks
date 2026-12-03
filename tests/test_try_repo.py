@@ -194,21 +194,24 @@ class PreCommitFrameworkTest(unittest.TestCase):
             "docs/product/story-map.md",
             "# 示範：故事地圖\n\n範圍。\n\n"
             "| 編號 | 模組 | 功能 | 版本 | 對應 use case |\n|---|---|---|---|---|\n"
-            "| A-F01 | 帳號 | 登入 | 第一版 | A-UC01 |\n",
+            "| A-F01 | 帳號 | 登入 | 第一版 | A-UC01 |\n\n"
+            "## 管理員的地圖\n\n| 管理員 | 登入 |\n|---|---|\n| 第一版 | A-F01 |\n",
         )
-        self.write("docs/product/use-cases/A-UC01-登入.md", "# uc\n")
+        self.write("docs/product/use-cases/A-UC01-登入.md", "# uc\n\n## 主流程\n\n1. 登入\n")
         self.write("a.feature", "@A-UC01\nFeature: 登入\n  Scenario: 成功\n    Given x\n")
         code, out = self.pre_commit("try-repo", self.snapshot, "story-map-diagram", "--all-files")
         self.assertNotEqual(code, 0, out)
-        self.assertIn("沒有圖區塊", out)
+        self.assertIn("docs/product/story-map.svg 不存在", out)
 
         env = dict(GIT_ENV, STORY_MAP_DIAGRAM_WRITE="1")
         r = subprocess.run(
             [PRE_COMMIT, "try-repo", self.snapshot, "story-map-diagram", "--all-files"],
             cwd=self.repo, env=env, capture_output=True, text=True,
         )
-        with open(os.path.join(self.repo, "docs/product/story-map.md"), encoding="utf-8") as f:
-            self.assertIn("A-UC01 登入</b><br/>第一版 · 1 個場景", f.read(), r.stdout + r.stderr)
+        with open(os.path.join(self.repo, "docs/product/story-map.svg"), encoding="utf-8") as f:
+            self.assertIn(">A-UC01 登入</text>", f.read(), r.stdout + r.stderr)
+        with open(os.path.join(self.repo, "docs/product/use-cases/A-UC01-登入.md"), encoding="utf-8") as f:
+            self.assertIn('s1["1 登入"]', f.read(), r.stdout + r.stderr)
 
         git(self.repo, "add", "-A")
         code, out = self.pre_commit("try-repo", self.snapshot, "story-map-diagram", "--all-files")

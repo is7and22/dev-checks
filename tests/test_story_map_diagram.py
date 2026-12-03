@@ -1,6 +1,7 @@
 import contextlib
 import io
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -35,11 +36,51 @@ STORY_MAP = """\
 | AC-F10 | 帳號 | 匯出帳號 | 說明 | 第二版，2026-12-01 提前做（某人「好」） | P1 | [AC-UC10](use-cases/AC-UC10-匯出帳號.md) |
 | AC-F09 | 帳號 | 登入 | 說明 | 第一版（已上線） | P0 | [AC-UC09](use-cases/AC-UC09-登入後台.md) |
 | AC-F11 | 帳號 | 刪除帳號 | 說明 | 第三版 | P2 | 未展開 |
+| AC-F12 | 帳號 | 停用帳號 | 說明 | 未經版本線，2026-12-01 補登 | 未定 | [AC-UC12](use-cases/AC-UC12-停用帳號.md) |
 | QA-F01 | 問答 | 與 LLM 問答 | 說明 | 第一版 | P0 | [QA-UC01](use-cases/QA-UC01-與LLM問答.md) |
 | AC-F02 | 帳號 | 建立帳號 | 說明 | 第一版 | P0 | [AC-UC02](use-cases/AC-UC02-建立帳號.md) |
 
+### 管理員的地圖
+
+| 管理員 | 問答 | 登入 | 管理帳號 |
+|---|---|---|---|
+| 第一版 | QA-F01 | AC-F09 | AC-F02 |
+| 第二版 | | | AC-F10、AC-F12、AC-F11 |
+
 ## 後面
 """
+
+UC02 = """\
+# AC-UC02 管理員建立帳號
+
+- 前置條件：管理員已登入
+- 完成後狀態：新帳號能登入
+
+## 主流程
+
+1. 管理員開啟建立帳號
+2. 管理員填帳號 <名稱> 與密碼
+3. 管理員送出
+4. 系統建立帳號
+
+## 例外流程
+
+- 4a. 帳號名稱已存在 → 不建立，提示「帳號 X 已經存在」
+- 2a. 兩次密碼不同 → 不能送出
+
+## 業務規則
+
+- BR1：帳號名稱不可重複
+"""
+
+USE_CASE_FILES = {
+    "AC-UC02-建立帳號.md": UC02,
+    # 沒有主流程段：略過
+    "AC-UC09-登入後台.md": "# AC-UC09 登入後台\n\n## 測試案例\n\n- TC1\n",
+    "AC-UC10-匯出帳號.md": "# uc\n",
+    "AC-UC12-停用帳號.md": "# uc\n",
+    "QA-UC01-與LLM問答.md": "# uc\n",
+}
 
 FEATURES = {
     "a/login.feature": """\
@@ -89,55 +130,37 @@ Feature: 問答
 """,
 }
 
-USE_CASES = (
-    "AC-UC02-建立帳號.md",
-    "AC-UC09-登入後台.md",
-    "AC-UC10-匯出帳號.md",
-    "QA-UC01-與LLM問答.md",
+SM = "docs/product/story-map.md"
+SVG = "docs/product/story-map.svg"
+UC02_REL = "docs/product/use-cases/AC-UC02-建立帳號.md"
+BLOCK = (
+    "<!-- story-map-diagram：自動產生，不要手改。更新：STORY_MAP_DIAGRAM_WRITE=1 pre-commit run story-map-diagram --all-files -->\n"
+    "![故事地圖](story-map.svg)\n"
+    "<!-- /story-map-diagram -->"
 )
 
-EXPECTED = """\
-<!-- story-map-diagram：自動產生，不要手改。更新：STORY_MAP_DIAGRAM_WRITE=1 pre-commit run story-map-diagram --all-files -->
-```mermaid
----
-config:
-  theme: base
-  themeVariables:
-    fontSize: 15px
-    primaryColor: "#ffffff"
-    primaryBorderColor: "#525252"
-    lineColor: "#525252"
-    primaryTextColor: "#000000"
-  flowchart:
-    curve: step
-    wrappingWidth: 420
-    nodeSpacing: 14
-    rankSpacing: 40
----
-flowchart LR
-  root["<b>示範後台</b>"]
-  m1["<b>帳號</b>"]
-  m2["<b>問答</b>"]
-  root --- m1
-  root --- m2
-  m1 --- n1["<b>AC-UC02 建立帳號</b><br/>第一版 · 0 個場景"]
-  m1 --- n2["<b>AC-UC09 登入後台</b><br/>第一版 · 3 個場景"]
-  m1 --- n3["<b>AC-UC10 匯出帳號</b><br/>第二版 · 2 個場景"]
-  m1 --- n4["<b>刪除帳號</b><br/>第三版 · 未展開"]
-  m2 --- n5["<b>QA-UC01 與LLM問答</b><br/>第一版 · 2 個場景"]
-  classDef root fill:#000000,color:#ffffff,stroke:#000000
-  classDef mod fill:#e5e5e5,stroke:#000000,color:#000000
-  classDef v1 fill:#ffffff,stroke:#000000,stroke-width:2px,color:#000000
-  classDef v2 fill:#ffffff,stroke:#737373,stroke-width:1px,color:#000000
-  classDef unset fill:#ffffff,stroke:#000000,stroke-width:1px,stroke-dasharray:6 3,color:#000000
-  classDef todo fill:#ffffff,stroke:#a3a3a3,stroke-width:1px,stroke-dasharray:2 2,color:#737373
-  class root root
-  class m1,m2 mod
-  class n1,n2,n5 v1
-  class n3 v2
-  class n4 todo
+FLOW = """\
+flowchart TD
+  S(["<b>AC-UC02 建立帳號</b><br/>前置：管理員已登入"])
+  s1["1 管理員開啟建立帳號"]
+  s2["2 管理員填帳號 #lt;名稱#gt; 與密碼"]
+  s3["3 管理員送出"]
+  s4["4 系統建立帳號"]
+  E(["完成：新帳號能登入"])
+  x2a["2a 兩次密碼不同<br/>不能送出"]
+  x4a["4a 帳號名稱已存在<br/>不建立，提示「帳號 X 已經存在」"]
+  S --> s1 --> s2 --> s3 --> s4 --> E
+  s2 -.-> x2a
+  s4 -.-> x4a
+  classDef main stroke:#000,stroke-width:2px
+  classDef ex fill:#f2f2f2,stroke:#737373,stroke-dasharray:5 3
+  class s1,s2,s3,s4 main
+  class x2a,x4a ex
 ```
-<!-- /story-map-diagram -->"""
+<!-- /story-map-diagram -->
+
+## 主流程
+"""
 
 
 def git(cwd, *args):
@@ -154,6 +177,15 @@ def run(root, *args):
     return code, out.getvalue()
 
 
+def card(svg, head):
+    """回傳某張卡片的 (框, 第一行, 第二行) 三行。"""
+    lines = svg.split("\n")
+    for i, line in enumerate(lines):
+        if line.startswith("<text") and ">{}</text>".format(head) in line:
+            return lines[i - 1], line, lines[i + 1]
+    raise AssertionError("找不到卡片 {}：\n{}".format(head, svg))
+
+
 class StoryMapDiagramTest(unittest.TestCase):
     def setUp(self):
         # 在 git hook 裡跑測試時環境帶著上層 repo 的 GIT_DIR 等，被測程式會讀到上層的 index
@@ -166,9 +198,9 @@ class StoryMapDiagramTest(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.root = self._tmp.name
         git(self.root, "init", "-q")
-        self.write("docs/product/story-map.md", STORY_MAP)
-        for name in USE_CASES:
-            self.write("docs/product/use-cases/" + name, "# uc\n")
+        self.write(SM, STORY_MAP)
+        for name, text in USE_CASE_FILES.items():
+            self.write("docs/product/use-cases/" + name, text)
         for rel, text in FEATURES.items():
             self.write(rel, text)
         git(self.root, "add", "-A")
@@ -179,168 +211,218 @@ class StoryMapDiagramTest(unittest.TestCase):
         with open(path, "w", encoding="utf-8") as f:
             f.write(text)
 
-    def read(self):
-        with open(os.path.join(self.root, "docs/product/story-map.md"), encoding="utf-8") as f:
+    def read(self, rel=SM):
+        with open(os.path.join(self.root, rel), encoding="utf-8") as f:
             return f.read()
 
+    def svg(self):
+        self.assertEqual(run(self.root, "--write")[0], 0)
+        return self.read(SVG)
+
+    # ---------- 解析 ----------
+
     def test_no_story_map_passes(self):
-        os.remove(os.path.join(self.root, "docs/product/story-map.md"))
+        os.remove(os.path.join(self.root, SM))
         self.assertEqual(run(self.root), (0, ""))
 
     def test_parse_features_table(self):
         features = story_map_diagram.parse_features(STORY_MAP.split("\n"))
-        self.assertEqual(len(features), 5)
+        self.assertEqual(len(features), 6)
         self.assertEqual(
-            features[0],
-            ("帳號", "匯出帳號", "第二版，2026-12-01 提前做（某人「好」）", ["AC-UC10"]),
+            features["AC-F10"],
+            ("匯出帳號", "第二版，2026-12-01 提前做（某人「好」）", ["AC-UC10"]),
         )
-        self.assertEqual(features[2][3], [])
+        self.assertEqual(features["AC-F11"][2], [])
+
+    def test_parse_role_map_keeps_header_order(self):
+        role, activities, grid = story_map_diagram.parse_role_map(STORY_MAP.split("\n"))
+        self.assertEqual(role, "管理員")
+        self.assertEqual(activities, ["問答", "登入", "管理帳號"])
+        self.assertEqual(grid[1], ("第二版", [[], [], ["AC-F10", "AC-F12", "AC-F11"]]))
 
     def test_first_word_of_version(self):
         self.assertEqual(story_map_diagram.first_word("第二版，2026-12-01 提前做"), "第二版")
         self.assertEqual(story_map_diagram.first_word("第一版（已上線）"), "第一版")
         self.assertEqual(story_map_diagram.first_word("第三版"), "第三版")
 
-    def test_missing_table_fails(self):
-        self.write("docs/product/story-map.md", "# 標題\n\n| 編號 | 模組 |\n|---|---|\n")
+    def test_missing_feature_table_fails(self):
+        self.write(SM, "# 標題\n\n| 編號 | 模組 |\n|---|---|\n")
         code, out = run(self.root)
         self.assertEqual(code, 1, out)
         self.assertIn("找不到功能表", out)
 
-    def test_missing_block_fails_with_command(self):
+    def test_missing_role_map_fails(self):
+        self.write(SM, STORY_MAP.replace("### 管理員的地圖", "### 地圖"))
         code, out = run(self.root)
         self.assertEqual(code, 1, out)
-        self.assertIn("沒有圖區塊", out)
-        self.assertIn("更新：STORY_MAP_DIAGRAM_WRITE=1 pre-commit run story-map-diagram --all-files", out)
-        self.assertIn(EXPECTED, out)
+        self.assertIn("找不到「<角色>的地圖」表", out)
 
-    def test_write_then_check_passes(self):
+    def test_unknown_feature_in_map_fails(self):
+        self.write(SM, STORY_MAP.replace("| 第一版 | QA-F01 |", "| 第一版 | QA-F09 |"))
+        code, out = run(self.root)
+        self.assertEqual(code, 1, out)
+        self.assertIn("寫了 QA-F09，功能表沒有這個編號", out)
+
+    # ---------- 第一層：SVG ----------
+
+    def test_columns_follow_map_header(self):
+        svg = self.svg()
+        headers = re.findall(r'fill="#fff" text-anchor="middle"[^>]*>([^<]+)</text>', svg)
+        self.assertEqual(headers, ["問答", "登入", "管理帳號"])
+
+    def test_header_width_follows_most_cards(self):
+        svg = self.svg()
+        # 管理帳號第二版三張卡：3×230 + 2×14
+        self.assertRegex(svg, r'<rect x="\d+" y="42" width="718" height="40" fill="#000"/>')
+        self.assertEqual(len(re.findall(r'y="42" width="230" height="40"', svg)), 2)
+
+    def test_card_styles_by_version(self):
+        svg = self.svg()
+        rect, _, second = card(svg, "AC-UC09 登入後台")
+        self.assertIn('stroke="#000" stroke-width="2"', rect)
+        self.assertIn(">3 個場景</text>", second)
+        rect, _, second = card(svg, "AC-UC10 匯出帳號")
+        self.assertIn('stroke="#000" stroke-width="1"/>', rect)
+        self.assertIn(">2 個場景</text>", second)
+
+    def test_unset_version_card(self):
+        rect, _, second = card(self.svg(), "AC-UC12 停用帳號")
+        self.assertIn('stroke="#000" stroke-width="1" stroke-dasharray="7 4"', rect)
+        self.assertIn(">0 個場景（版本未定）</text>", second)
+
+    def test_not_expanded_card(self):
+        rect, head, second = card(self.svg(), "刪除帳號")
+        self.assertIn('stroke="#999" stroke-width="1" stroke-dasharray="3 3"', rect)
+        self.assertIn('fill="#777"', head)
+        self.assertIn(">未展開</text>", second)
+
+    def test_cards_in_cell_follow_map_order(self):
+        svg = self.svg()
+        xs = [int(re.search(r'x="(\d+)"', card(svg, h)[0]).group(1))
+              for h in ("AC-UC10 匯出帳號", "AC-UC12 停用帳號", "刪除帳號")]
+        self.assertEqual(xs, sorted(xs))
+        self.assertEqual(xs[1] - xs[0], 230 + 14)
+
+    def test_scope_line_between_first_and_second_row(self):
+        svg = self.svg()
+        self.assertIn('<line x1="20" y1="175" ', svg)
+        self.assertIn(">第一版範圍線</text>", svg)
+
+    def test_numeric_order_not_string_order(self):
+        features = {"X-F01": ("f", "第一版", ["X-UC10", "X-UC9", "X-UC02"])}
+        cards = story_map_diagram.build_cards(["X-F01"], features, [], {})
+        self.assertEqual([h.split()[0] for h, _, _ in cards], ["X-UC02", "X-UC9", "X-UC10"])
+
+    def test_long_text_is_compressed_not_cut(self):
+        line = story_map_diagram.svg_text(0, 0, "AC-UC04 停用啟用帳號與重設密碼而且更長", 14, max_width=206)
+        self.assertIn('textLength="206" lengthAdjust="spacingAndGlyphs"', line)
+        self.assertIn(">AC-UC04 停用啟用帳號與重設密碼而且更長<", line)
+
+    # ---------- 第二層：use case 流程圖 ----------
+
+    def test_flow_block_before_main_flow(self):
+        run(self.root, "--write")
+        text = self.read(UC02_REL)
+        self.assertIn("- 完成後狀態：新帳號能登入\n\n<!-- story-map-diagram：", text)
+        self.assertIn(FLOW, text)
+        # 沒有主流程段的 use case 不動
+        self.assertEqual(self.read("docs/product/use-cases/AC-UC09-登入後台.md"), USE_CASE_FILES["AC-UC09-登入後台.md"])
+
+    def test_exception_step_not_found_fails(self):
+        self.write(UC02_REL, UC02.replace("- 2a. 兩次", "- 7a. 兩次"))
+        code, out = run(self.root)
+        self.assertEqual(code, 1, out)
+        self.assertIn("的例外 7a 對不到主流程步驟 7", out)
+
+    def test_duplicate_exception_fails(self):
+        self.write(UC02_REL, UC02.replace("- 2a. 兩次", "- 4a. 兩次"))
+        code, out = run(self.root)
+        self.assertEqual(code, 1, out)
+        self.assertIn("例外流程編號重複", out)
+
+    def test_escape(self):
+        self.assertEqual(story_map_diagram.escape('a "b" <c> & `d`'), "a #quot;b#quot; #lt;c#gt; #amp; 'd'")
+        self.assertEqual(story_map_diagram.escape(""), "（空）")
+
+    # ---------- check 與 write ----------
+
+    def test_check_red_then_write_then_green(self):
+        code, out = run(self.root)
+        self.assertEqual(code, 1, out)
+        self.assertIn("{} 不存在".format(SVG), out)
+        self.assertIn("{} 跟故事地圖與 use case 算出來的不同".format(SM), out)
+        self.assertIn("{} 跟故事地圖與 use case 算出來的不同".format(UC02_REL), out)
+        self.assertNotIn("AC-UC09", out)
+        self.assertIn("更新：STORY_MAP_DIAGRAM_WRITE=1 pre-commit run story-map-diagram --all-files", out)
+
         code, out = run(self.root, "--write")
         self.assertEqual(code, 0, out)
-        text = self.read()
-        # 排序照編號數字：UC02、UC09、UC10；未展開的排在模組最後
-        self.assertIn(EXPECTED, text)
-        # 區塊在 H1 之後第一段之後
-        self.assertTrue(text.startswith(
-            "# 示範後台：全貌與故事地圖\n\n範圍：示範用。\n第二行還是第一段。\n\n" + EXPECTED + "\n\n## 故事地圖"
-        ), text[:400])
+        self.assertTrue(self.read().startswith(
+            "# 示範後台：全貌與故事地圖\n\n範圍：示範用。\n第二行還是第一段。\n\n" + BLOCK + "\n\n## 故事地圖"
+        ))
         self.assertEqual(run(self.root), (0, ""))
         # 再寫一次不重複插入
         self.assertEqual(run(self.root, "--write"), (0, ""))
         self.assertEqual(self.read().count("<!-- /story-map-diagram -->"), 1)
+        self.assertEqual(self.read(UC02_REL).count("<!-- /story-map-diagram -->"), 1)
 
     def test_write_via_env(self):
         os.environ[story_map_diagram.WRITE_ENV] = "1"
-        code, out = run(self.root)
-        self.assertEqual(code, 0, out)
-        self.assertIn(EXPECTED, self.read())
-
-    def test_hand_edited_block_fails_then_rewrite_passes(self):
-        run(self.root, "--write")
-        good = self.read()
-        self.write("docs/product/story-map.md", good.replace("3 個場景", "4 個場景"))
-        code, out = run(self.root)
-        self.assertEqual(code, 1, out)
-        self.assertIn("跟功能表算出來的不同", out)
-        self.write("docs/product/story-map.md", good)
+        self.assertEqual(run(self.root)[0], 0)
+        os.environ.pop(story_map_diagram.WRITE_ENV)
         self.assertEqual(run(self.root), (0, ""))
 
-    def test_new_scenario_turns_block_stale(self):
+    def test_hand_edited_svg_fails_then_rewrite_passes(self):
+        good = self.svg()
+        self.write(SVG, good.replace(">3 個場景<", ">4 個場景<"))
+        code, out = run(self.root)
+        self.assertEqual(code, 1, out)
+        self.assertIn("{} 跟故事地圖與 use case 算出來的不同".format(SVG), out)
+        self.write(SVG, good)
+        self.assertEqual(run(self.root), (0, ""))
+
+    def test_hand_edited_flow_fails(self):
+        run(self.root, "--write")
+        self.write(UC02_REL, self.read(UC02_REL).replace("s2 -.-> x2a", "s3 -.-> x2a"))
+        code, out = run(self.root)
+        self.assertEqual(code, 1, out)
+        self.assertIn(UC02_REL, out)
+
+    def test_editing_main_flow_turns_block_stale(self):
+        run(self.root, "--write")
+        self.write(UC02_REL, self.read(UC02_REL).replace("3. 管理員送出", "3. 管理員按送出"))
+        code, out = run(self.root)
+        self.assertEqual(code, 1, out)
+        self.assertIn(UC02_REL, out)
+
+    def test_new_scenario_turns_svg_stale(self):
         run(self.root, "--write")
         self.write("b/export.feature", FEATURES["b/export.feature"].replace("@slow", "@slow @AC-UC02"))
         code, out = run(self.root)
         self.assertEqual(code, 1, out)
-        self.assertIn("AC-UC02 建立帳號</b><br/>第一版 · 1 個場景", out)
+        self.assertIn(SVG, out)
 
     def test_untracked_feature_not_counted(self):
         run(self.root, "--write")
         self.write("d/new.feature", "@AC-UC02\nFeature: x\n  Scenario: y\n    Given z\n")
         self.assertEqual(run(self.root), (0, ""))
 
-    def test_numeric_order_not_string_order(self):
-        tree = story_map_diagram.build_tree(
-            "t",
-            [("m", "f", "v", ["X-UC10"]), ("m", "f", "v", ["X-UC9"]), ("m", "f", "v", ["X-UC02"])],
-            [], {},
-        )[1]
-        self.assertEqual([head.split()[0] for head, _, _ in tree[0][1]], ["X-UC02", "X-UC9", "X-UC10"])
-
-    def test_card_escapes_text(self):
-        self.assertEqual(
-            story_map_diagram.card('a "b" <c> & (d): e', "第一版 · 1 個場景"),
-            '["<b>a #quot;b#quot; #lt;c#gt; #amp; (d): e</b><br/>第一版 · 1 個場景"]',
-        )
-
-    def test_card_empty_and_backtick(self):
-        self.assertEqual(story_map_diagram.card(""), '["<b>（空）</b>"]')
-        self.assertEqual(story_map_diagram.card("`x`"), "[\"<b>'x'</b>\"]")
-
-    def test_version_class(self):
-        self.assertEqual(story_map_diagram.version_class("第一版"), "v1")
-        self.assertEqual(story_map_diagram.version_class("第二版"), "v2")
-        self.assertEqual(story_map_diagram.version_class("第十二版"), "v2")
-        self.assertEqual(story_map_diagram.version_class("未經版本線"), "unset")
-        self.assertEqual(story_map_diagram.version_class("未定"), "unset")
-
-    def test_classes_by_version(self):
-        tree = story_map_diagram.build_tree(
-            "t",
-            [
-                ("m", "a", "第一版（已上線）", ["X-UC01"]),
-                ("m", "b", "第二版，提前做", ["X-UC02"]),
-                ("m", "c", "未經版本線，補登", ["X-UC03"]),
-                ("m", "d", "第二版", []),
-            ],
-            [], {"X-UC03": 13},
-        )[1]
-        self.assertEqual(tree[0][1], [
-            ("X-UC01 a", "第一版 · 0 個場景", "v1"),
-            ("X-UC02 b", "第二版 · 0 個場景", "v2"),
-            ("X-UC03 c", "未經版本線 · 13 個場景", "unset"),
-            ("d", "第二版 · 未展開", "todo"),
-        ])
-        block = story_map_diagram.render("t", tree)
-        self.assertIn("  class n3 unset\n", block)
-        self.assertIn("  class n4 todo\n", block)
-
-    def test_block_without_print_style_fails(self):
-        # 樣式少了也算過期：列印要黑白、版本靠框線區分
-        run(self.root, "--write")
-        self.write("docs/product/story-map.md", self.read().replace("  class n3 v2\n", ""))
-        code, out = run(self.root)
-        self.assertEqual(code, 1, out)
-        self.assertIn("class n3 v2", out)
-
-    def test_duplicate_code_keeps_first_row(self):
-        tree = story_map_diagram.build_tree(
-            "t",
-            [("m", "f", "第一版", ["X-UC01"]), ("m", "f", "第二版", ["X-UC01"])],
-            [], {},
-        )[1]
-        self.assertEqual(tree[0][1], [("X-UC01 f", "第一版 · 0 個場景", "v1")])
-
-    def test_bom_kept_and_block_after_first_paragraph(self):
-        self.write("docs/product/story-map.md", "﻿" + STORY_MAP)
-        self.assertEqual(run(self.root, "--write")[0], 0)
-        with open(os.path.join(self.root, "docs/product/story-map.md"), encoding="utf-8") as f:
-            text = f.read()
-        self.assertTrue(text.startswith("﻿# 示範後台"), text[:40])
-        self.assertIn("第二行還是第一段。\n\n" + EXPECTED + "\n\n## 故事地圖", text)
-        self.assertEqual(run(self.root), (0, ""))
-
-    def test_crlf_kept(self):
-        path = os.path.join(self.root, "docs/product/story-map.md")
+    def test_bom_and_crlf_kept(self):
+        self.write(SM, "﻿" + STORY_MAP)
+        path = os.path.join(self.root, UC02_REL)
         with open(path, "w", encoding="utf-8", newline="") as f:
-            f.write(STORY_MAP.replace("\n", "\r\n"))
+            f.write(UC02.replace("\n", "\r\n"))
         self.assertEqual(run(self.root, "--write")[0], 0)
+        self.assertTrue(self.read().startswith("﻿# 示範後台"))
+        self.assertIn("第二行還是第一段。\n\n" + BLOCK + "\n\n## 故事地圖", self.read())
         with open(path, "rb") as f:
             data = f.read()
         self.assertEqual(data.count(b"\n"), data.count(b"\r\n"))
-        self.assertIn(EXPECTED.replace("\n", "\r\n").encode("utf-8"), data)
+        self.assertIn(FLOW.replace("\n", "\r\n").encode("utf-8"), data)
         self.assertEqual(run(self.root), (0, ""))
 
     def test_unterminated_block_fails(self):
-        self.write("docs/product/story-map.md", STORY_MAP + "\n<!-- story-map-diagram 壞掉\n")
+        self.write(SM, STORY_MAP + "\n<!-- story-map-diagram 壞掉\n")
         code, out = run(self.root)
         self.assertEqual(code, 1, out)
         self.assertIn("沒有結尾", out)

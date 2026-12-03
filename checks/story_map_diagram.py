@@ -1,13 +1,18 @@
-"""story-map-diagram：從故事地圖的功能表產生範圍樹狀圖（Mermaid flowchart，由左往右）。
+"""story-map-diagram：從故事地圖與 use case 產生兩層範圍圖。
 
-讀 `docs/product/story-map.md` 的功能表、`docs/product/use-cases/` 的檔名與 feature 檔的
-use case tag，算出一張樹狀圖，跟 story-map.md 裡的標記區塊比對。
+第一層：`docs/product/story-map.md` 的「<角色>的地圖」表（欄＝活動、列＝版本）配上功能表、
+use case 檔名與 feature 檔的場景數，畫成故事地圖格子，寫成 `docs/product/story-map.svg`；
+story-map.md 的圖區塊只放指到它的一行。
 
-預設 check 模式：不同或沒有區塊就失敗，印出更新指令。`--write`（或環境變數
-STORY_MAP_DIAGRAM_WRITE=1）才寫回 story-map.md。沒有 story-map.md 的項目直接通過。
+第二層：每份 use case 檔的主流程與例外流程畫成 Mermaid flowchart TD，寫進該檔「## 主流程」
+之前的圖區塊。沒有主流程段的 use case 檔略過。
+
+預設 check 模式：算出來的跟檔案不同、或區塊與 SVG 不在，就失敗並印出更新指令。`--write`
+（或環境變數 STORY_MAP_DIAGRAM_WRITE=1）才寫檔。沒有 story-map.md 的項目直接通過。
 """
 
 import argparse
+import html
 import os
 import re
 import sys
@@ -27,48 +32,63 @@ UPDATE_COMMAND = "{}=1 pre-commit run story-map-diagram --all-files".format(WRIT
 BEGIN = "<!-- story-map-diagram：自動產生，不要手改。更新：{} -->".format(UPDATE_COMMAND)
 BEGIN_PREFIX = "<!-- story-map-diagram"
 END = "<!-- /story-map-diagram -->"
+STORY_MAP_SVG = "docs/product/story-map.svg"
+SVG_LINK = "![故事地圖](story-map.svg)"
+MAIN_FLOW = "## 主流程"
 
 COLUMNS = ("編號", "模組", "功能", "版本", "對應 use case")
-CODE = re.compile(r"[A-Z]+-UC\d+")
+UC_CODE = re.compile(r"[A-Z]+-UC\d+")
+FEATURE_CODE = re.compile(r"[A-Z]+-F\d+")
 H1 = re.compile(r"^ {0,3}#\s+(.*?)\s*#*\s*$")
+HEADING = re.compile(r"^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
+ROLE_MAP = re.compile(r"^(.+?)的地圖$")
 # 版本欄只取第一個詞：「第二版，2026-12-01 提前做…」→「第二版」
 VERSION_SPLIT = re.compile(r"[，,（(；;、：:\s]")
 TITLE_SPLIT = re.compile(r"[：:]")
+FIRST_VERSION = "第一版"
+NUMBERED_VERSION = re.compile(r"^第\S+版$")
+STEP = re.compile(r"^ {0,3}(\d+)\.\s+(.+?)\s*$")
+EXCEPTION = re.compile(r"^ {0,3}[-*]\s+(\d+)([a-z])\.\s*(.+?)\s*$")
+BOM = "﻿"
 INDENT = "  "
-# 會放進文件列印：黑白灰，版本靠框線區分，不靠顏色
-FRONTMATTER = (
+
+# 第一層的版面（照草稿）
+FONT = "Noto Sans CJK TC, Heiti TC, PingFang TC, sans-serif"
+CARD_W, CARD_H, CARD_GAP = 230, 62, 14
+COL_GAP = 44
+LEFT, LABEL_X = 110, 20
+HEADER_Y, HEADER_H = 42, 40
+ROW_Y, ROW_STEP = 100, 88
+RIGHT_PAD, BOTTOM_PAD = 34, 30
+PAD_X = 12
+
+# 第二層的版面與樣式（黑白灰，要能列印）
+FLOW_FRONTMATTER = (
     "---",
     "config:",
     "  theme: base",
     "  themeVariables:",
-    "    fontSize: 15px",
+    "    fontSize: 14px",
     '    primaryColor: "#ffffff"',
-    '    primaryBorderColor: "#525252"',
+    '    primaryBorderColor: "#000000"',
     '    lineColor: "#525252"',
     '    primaryTextColor: "#000000"',
     "  flowchart:",
-    "    curve: step",
-    "    wrappingWidth: 420",
-    "    nodeSpacing: 14",
-    "    rankSpacing: 40",
+    "    curve: linear",
+    "    wrappingWidth: 300",
     "---",
 )
-CLASS_DEFS = (
-    ("root", "fill:#000000,color:#ffffff,stroke:#000000"),
-    ("mod", "fill:#e5e5e5,stroke:#000000,color:#000000"),
-    ("v1", "fill:#ffffff,stroke:#000000,stroke-width:2px,color:#000000"),
-    ("v2", "fill:#ffffff,stroke:#737373,stroke-width:1px,color:#000000"),
-    ("unset", "fill:#ffffff,stroke:#000000,stroke-width:1px,stroke-dasharray:6 3,color:#000000"),
-    ("todo", "fill:#ffffff,stroke:#a3a3a3,stroke-width:1px,stroke-dasharray:2 2,color:#737373"),
+FLOW_CLASS_DEFS = (
+    ("main", "stroke:#000,stroke-width:2px"),
+    ("ex", "fill:#f2f2f2,stroke:#737373,stroke-dasharray:5 3"),
 )
-FIRST_VERSION = "第一版"
-LATER_VERSION = re.compile(r"^第\S+版$")
-BOM = "\ufeff"
 
 
 class StoryMapError(Exception):
     pass
 
+
+# ---------- 共用：表格、fence、區塊 ----------
 
 def split_row(line):
     """表格列切成格；`\\|` 不算分隔。"""
@@ -102,6 +122,70 @@ def unfenced(lines):
     return out
 
 
+def table_at(rows, k):
+    """rows[k] 是表頭時回傳 (表頭, [列])；不是表回傳 None。"""
+    if not rows[k][1].lstrip().startswith("|"):
+        return None
+    if k + 1 >= len(rows) or not is_separator(split_row(rows[k + 1][1])):
+        return None
+    header = split_row(rows[k][1])
+    body = []
+    for _, line in rows[k + 2:]:
+        if not line.lstrip().startswith("|"):
+            break
+        cells = split_row(line)
+        body.append(cells + [""] * (len(header) - len(cells)))
+    return header, body
+
+
+def find_block(lines, rel):
+    """回傳區塊的 (起, 迄) 行索引（含迄）；沒有回傳 None。"""
+    start = None
+    for i, line in enumerate(lines):
+        if start is None and line.strip().startswith(BEGIN_PREFIX):
+            start = i
+        elif start is not None and line.strip() == END:
+            return start, i
+    if start is not None:
+        raise StoryMapError("{} 的圖區塊沒有結尾 {}".format(rel, END))
+    return None
+
+
+def put_block(text, block, rel, insert_at):
+    """有區塊就原地換掉；沒有就在 insert_at(lines) 回傳的位置插入，前後留空行。"""
+    lines = text.split("\n")
+    span = find_block(lines, rel)
+    if span is not None:
+        start, end = span
+        new = lines[:start] + block.split("\n") + lines[end + 1:]
+    else:
+        at = insert_at(lines)
+        before = [""] if at > 0 and lines[at - 1].strip() else []
+        after = [""] if at < len(lines) and lines[at].strip() else []
+        new = lines[:at] + before + block.split("\n") + after + lines[at:]
+    return "\n".join(new)
+
+
+def wrap_block(body):
+    return "\n".join([BEGIN] + body + [END])
+
+
+def read_doc(path):
+    """回傳 (BOM, 換行符號, 無 BOM 且換成 LF 的文字)；寫回時照原樣接回。"""
+    with open(path, encoding="utf-8", newline="") as f:
+        raw = f.read()
+    bom = BOM if raw.startswith(BOM) else ""
+    newline = "\r\n" if "\r\n" in raw else "\n"
+    return bom, newline, raw[len(bom):].replace("\r\n", "\n")
+
+
+def write_doc(path, bom, newline, text):
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(bom + text.replace("\n", newline))
+
+
+# ---------- 來源：功能表、角色地圖、use case 檔、場景數 ----------
+
 def parse_title(lines):
     for _, line in unfenced(lines):
         m = H1.match(line)
@@ -111,34 +195,50 @@ def parse_title(lines):
 
 
 def parse_features(lines):
-    """回傳 [(模組, 功能, 版本, [use case 編號])]，取第一張表頭含 COLUMNS 的表。"""
+    """回傳 {功能編號: (功能, 版本, [use case 編號])}，取第一張表頭含 COLUMNS 的表。"""
     rows = unfenced(lines)
-    for k, (_, line) in enumerate(rows):
-        if not line.lstrip().startswith("|"):
+    for k in range(len(rows)):
+        table = table_at(rows, k)
+        if table is None or not all(c in table[0] for c in COLUMNS):
             continue
-        header = split_row(line)
-        if not all(c in header for c in COLUMNS):
-            continue
-        if k + 1 >= len(rows) or not is_separator(split_row(rows[k + 1][1])):
-            continue
+        header, body = table
         col = {name: header.index(name) for name in COLUMNS}
-        features = []
-        for _, body in rows[k + 2:]:
-            if not body.lstrip().startswith("|"):
-                break
-            cells = split_row(body)
-            cells += [""] * (len(header) - len(cells))
-            codes = list(dict.fromkeys(CODE.findall(cells[col["對應 use case"]])))
-            features.append((
-                cells[col["模組"]],
-                cells[col["功能"]],
-                cells[col["版本"]],
-                codes,
-            ))
+        features = {}
+        for cells in body:
+            code = cells[col["編號"]]
+            codes = list(dict.fromkeys(UC_CODE.findall(cells[col["對應 use case"]])))
+            features.setdefault(code, (cells[col["功能"]], cells[col["版本"]], codes))
         return features
     raise StoryMapError(
         "{} 找不到功能表：表頭要含 {}".format(STORY_MAP, "、".join("「{}」".format(c) for c in COLUMNS))
     )
+
+
+def parse_role_map(lines):
+    """回傳 (角色, [活動], [(版本列名, [[功能編號] 每個活動一格])])。
+
+    取第一個標題是「<角色>的地圖」的段落底下第一張表；表頭第一欄是角色，其後是活動。
+    """
+    rows = unfenced(lines)
+    for k, (_, line) in enumerate(rows):
+        m = HEADING.match(line)
+        if not m or not ROLE_MAP.match(m.group(2)):
+            continue
+        for j in range(k + 1, len(rows)):
+            if HEADING.match(rows[j][1]):
+                break
+            table = table_at(rows, j)
+            if table is None:
+                continue
+            header, body = table
+            activities = header[1:]
+            grid = [
+                (cells[0], [FEATURE_CODE.findall(c) for c in cells[1:len(header)]])
+                for cells in body
+            ]
+            return header[0], activities, grid
+        break
+    raise StoryMapError("{} 找不到「<角色>的地圖」表：標題寫「<角色>的地圖」，底下放一張表".format(STORY_MAP))
 
 
 def first_word(version):
@@ -176,100 +276,108 @@ def scenario_counts(root):
     return counts
 
 
-def version_class(word):
-    """第一版 v1；其他「第N版」v2；不是「第N版」的（例「未經版本線」）unset。"""
+# ---------- 第一層：故事地圖 SVG ----------
+
+def card_style(version):
+    """回傳 (樣式, 第二行附註)。第一版粗框；其他「第N版」細框；不是「第N版」開頭的虛線框。"""
+    word = first_word(version)
     if word == FIRST_VERSION:
-        return "v1"
-    if LATER_VERSION.match(word):
-        return "v2"
-    return "unset"
+        return "v1", ""
+    if NUMBERED_VERSION.match(word):
+        return "v2", ""
+    return "unset", "（版本未定）"
 
 
-def build_tree(title, features, names, counts):
-    """回傳 (根, [(模組, [(標題, 第二行, class)])])。"""
-    modules = {}
-    for module, feature, version, codes in features:
-        nodes = modules.setdefault(module, ([], []))
-        word = first_word(version)
+def build_cards(feature_codes, features, names, counts):
+    """一格的卡片：[(第一行, 第二行, 樣式)]。照格內功能的順序，同一功能的 use case 照編號數字序。"""
+    cards = []
+    for fcode in feature_codes:
+        if fcode not in features:
+            raise StoryMapError("{} 的地圖寫了 {}，功能表沒有這個編號".format(STORY_MAP, fcode))
+        name, version, codes = features[fcode]
         if not codes:
-            nodes[1].append((feature, "{} · 未展開".format(word), "todo"))
-        for code in codes:
-            name = use_case_name(code, names) or feature
-            card = (
-                "{} {}".format(code, name),
-                "{} · {} 個場景".format(word, counts.get(code, 0)),
-                version_class(word),
-            )
-            nodes[0].append((code_key(code), card))
-    tree = []
-    for module, (with_uc, without_uc) in modules.items():
-        first = {}
-        for key, text in with_uc:
-            first.setdefault(key, text)  # 同一個編號寫在多列，取第一列
-        texts = [t for _, t in sorted(first.items())] + without_uc
-        tree.append((module, texts))
-    return title, tree
+            cards.append((name, "未展開", "todo"))
+            continue
+        style, note = card_style(version)
+        for code in sorted(codes, key=code_key):
+            title = "{} {}".format(code, use_case_name(code, names) or name)
+            cards.append((title, "{} 個場景{}".format(counts.get(code, 0), note), style))
+    return cards
 
 
-def escape(text):
-    """欄位來的文字轉成 Mermaid 實體：& < > " 不會被當成 HTML 或字串結尾。
-
-    反引號換成單引號（["` 開頭會被當成 markdown 字串）；空字串換成佔位字。
-    """
-    for ch, entity in (("&", "#amp;"), ("<", "#lt;"), (">", "#gt;"), ('"', "#quot;")):
-        text = text.replace(ch, entity)
-    return text.replace("`", "'") or "（空）"
+def text_width(text, size):
+    """估字寬：全形字一個字級寬，半形約 0.6。"""
+    return sum(size if ord(ch) > 0x2E7F else size * 0.6 for ch in text)
 
 
-def card(title, second=None):
-    """節點文字：第一行粗體，第二行一般字；包在 ["…"] 裡。"""
-    text = "<b>{}</b>".format(escape(title))
-    if second is not None:
-        text += "<br/>{}".format(escape(second))
-    return '["{}"]'.format(text)
+def svg_text(x, y, text, size, bold=False, fill="#000", anchor=None, max_width=None):
+    attrs = ['x="{}"'.format(x), 'y="{}"'.format(y), 'font-family="{}"'.format(FONT),
+             'font-size="{}"'.format(size)]
+    if bold:
+        attrs.append('font-weight="bold"')
+    attrs.append('fill="{}"'.format(fill))
+    if anchor:
+        attrs.append('text-anchor="{}"'.format(anchor))
+    if max_width is not None and text_width(text, size) > max_width:
+        # 放不下就壓縮字距與字形，不換行、不截字
+        attrs.append('textLength="{}" lengthAdjust="spacingAndGlyphs"'.format(max_width))
+    return "<text {}>{}</text>".format(" ".join(attrs), html.escape(text, quote=False))
 
 
-def render(title, tree):
-    lines = ["```mermaid"] + list(FRONTMATTER) + ["flowchart LR"]
-    lines.append(INDENT + "root{}".format(card(title)))
-    for i, (module, _) in enumerate(tree, 1):
-        lines.append(INDENT + "m{}{}".format(i, card(module)))
-    for i in range(1, len(tree) + 1):
-        lines.append(INDENT + "root --- m{}".format(i))
-    classes = {}
-    n = 0
-    for i, (_, cards) in enumerate(tree, 1):
-        for head, second, cls in cards:
-            n += 1
-            lines.append(INDENT + "m{} --- n{}{}".format(i, n, card(head, second)))
-            classes.setdefault(cls, []).append("n{}".format(n))
-    for name, style in CLASS_DEFS:
-        lines.append(INDENT + "classDef {} {}".format(name, style))
-    lines.append(INDENT + "class root root")
-    if tree:
-        lines.append(INDENT + "class {} mod".format(",".join("m{}".format(i) for i in range(1, len(tree) + 1))))
-    for name, _ in CLASS_DEFS:
-        if name in classes:
-            lines.append(INDENT + "class {} {}".format(",".join(classes[name]), name))
-    lines.append("```")
-    return "\n".join([BEGIN] + lines + [END])
+CARD_STROKE = {
+    "v1": 'stroke="#000" stroke-width="2"',
+    "v2": 'stroke="#000" stroke-width="1"',
+    "unset": 'stroke="#000" stroke-width="1" stroke-dasharray="7 4"',
+    "todo": 'stroke="#999" stroke-width="1" stroke-dasharray="3 3"',
+}
 
 
-def find_block(lines):
-    """回傳區塊的 (起, 迄) 行索引（含迄）；沒有回傳 None。"""
-    start = None
-    for i, line in enumerate(lines):
-        if start is None and line.strip().startswith(BEGIN_PREFIX):
-            start = i
-        elif start is not None and line.strip() == END:
-            return start, i
-    if start is not None:
-        raise StoryMapError("{} 的圖區塊沒有結尾 {}".format(STORY_MAP, END))
-    return None
+def render_svg(title, role, activities, grid):
+    """grid：[(版本列名, [[卡片] 每個活動一格])]。"""
+    # 每欄寬度跟著該欄最多的卡片數延展，活動標題跟著同寬
+    per_col = [max([len(cells[k]) for _, cells in grid] + [1]) for k in range(len(activities))]
+    widths = [n * CARD_W + (n - 1) * CARD_GAP for n in per_col]
+    xs = []
+    x = LEFT
+    for w in widths:
+        xs.append(x)
+        x += w + COL_GAP
+    width = (xs[-1] + widths[-1] if xs else LEFT) + RIGHT_PAD
+    height = ROW_Y + len(grid) * ROW_STEP - (ROW_STEP - CARD_H) + BOTTOM_PAD
+
+    out = ['<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}" viewBox="0 0 {} {}">'.format(
+        width, height, width, height)]
+    out.append('<rect width="100%" height="100%" fill="#fff"/>')
+    out.append(svg_text(LABEL_X, 30, "{}：故事地圖（{}）".format(title, role), 18, bold=True))
+    for x, w, name in zip(xs, widths, activities):
+        out.append('<rect x="{}" y="{}" width="{}" height="{}" fill="#000"/>'.format(x, HEADER_Y, w, HEADER_H))
+        out.append(svg_text(x + w // 2, HEADER_Y + 26, name, 15, fill="#fff", anchor="middle",
+                            max_width=w - 2 * PAD_X))
+    for r, (label, cells) in enumerate(grid):
+        y = ROW_Y + r * ROW_STEP
+        if r == 1:
+            line_y = y - (ROW_STEP - CARD_H) // 2
+            out.append('<line x1="{}" y1="{}" x2="{}" y2="{}" stroke="#000" stroke-dasharray="10 5"/>'.format(
+                LABEL_X, line_y, width - 10, line_y))
+            # 字放左側空白處，放右端會壓到最右欄的卡片
+            out.append(svg_text(LABEL_X, line_y - 6, "第一版範圍線", 11))
+        out.append(svg_text(LABEL_X, y + 36, label, 14, bold=True, max_width=LEFT - LABEL_X - 8))
+        for x, cards in zip(xs, cells):
+            for i, (head, second, style) in enumerate(cards):
+                cx = x + i * (CARD_W + CARD_GAP)
+                fill = "#777" if style == "todo" else "#000"
+                out.append('<rect x="{}" y="{}" width="{}" height="{}" fill="#fff" {}/>'.format(
+                    cx, y, CARD_W, CARD_H, CARD_STROKE[style]))
+                out.append(svg_text(cx + PAD_X, y + 26, head, 14, bold=True, fill=fill,
+                                    max_width=CARD_W - 2 * PAD_X))
+                out.append(svg_text(cx + PAD_X, y + 48, second, 12, fill=fill,
+                                    max_width=CARD_W - 2 * PAD_X))
+    out.append("</svg>")
+    return "\n".join(out) + "\n"
 
 
-def insert_at(lines):
-    """沒有區塊時插在 H1 之後第一段之後；回傳插入的行索引。"""
+def story_map_insert_at(lines):
+    """story-map.md 沒有區塊時插在 H1 之後第一段之後。"""
     h1 = next((i for i, line in unfenced(lines) if H1.match(line)), None)
     if h1 is None:
         raise StoryMapError("{} 沒有 H1 標題".format(STORY_MAP))
@@ -281,80 +389,176 @@ def insert_at(lines):
     return i
 
 
-def updated_text(text, block):
-    lines = text.split("\n")
-    span = find_block(lines)
-    if span is not None:
-        start, end = span
-        new = lines[:start] + block.split("\n") + lines[end + 1:]
-    else:
-        at = insert_at(lines)
-        new = lines[:at] + [""] + block.split("\n") + ([""] if at < len(lines) and lines[at].strip() else []) + lines[at:]
-    return "\n".join(new)
+# ---------- 第二層：use case 流程圖 ----------
+
+def escape(text):
+    """欄位來的文字轉成 Mermaid 實體：& < > " 不會被當成 HTML 或字串結尾。
+
+    反引號換成單引號（["` 開頭會被當成 markdown 字串）；空字串換成佔位字。
+    """
+    for ch, entity in (("&", "#amp;"), ("<", "#lt;"), (">", "#gt;"), ('"', "#quot;")):
+        text = text.replace(ch, entity)
+    return text.replace("`", "'") or "（空）"
 
 
-def current_block(text):
-    lines = text.split("\n")
-    span = find_block(lines)
-    if span is None:
+def section(lines, prefix):
+    """回傳標題以 prefix 開頭的二級段落內容行（到下一個同級或更高標題為止）；沒有回傳 None。"""
+    rows = unfenced(lines)
+    for k, (_, line) in enumerate(rows):
+        m = HEADING.match(line)
+        if m and len(m.group(1)) == 2 and ("## " + m.group(2)).startswith(prefix):
+            body = []
+            for _, nxt in rows[k + 1:]:
+                h = HEADING.match(nxt)
+                if h and len(h.group(1)) <= 2:
+                    break
+                body.append(nxt)
+            return body
+    return None
+
+
+def field(lines, name):
+    """use case 開頭的「- <名稱>：<值>」；沒有回傳 None。"""
+    pattern = re.compile(r"^ {0,3}[-*]\s+" + re.escape(name) + r"\s*[：:]\s*(.+?)\s*$")
+    for _, line in unfenced(lines):
+        m = pattern.match(line)
+        if m:
+            return m.group(1)
+    return None
+
+
+def use_case_flow(rel, code, name, lines):
+    """回傳 flowchart 的行；沒有主流程段回傳 None。"""
+    main = section(lines, MAIN_FLOW)
+    if main is None:
         return None
-    return "\n".join(lines[span[0]:span[1] + 1])
+    steps = [(int(m.group(1)), m.group(2)) for m in map(STEP.match, main) if m]
+    if not steps:
+        raise StoryMapError("{} 的主流程沒有編號步驟（寫成「1. …」）".format(rel))
+    numbers = {n for n, _ in steps}
+    exceptions = []
+    for line in section(lines, "## 例外流程") or []:
+        m = EXCEPTION.match(line)
+        if not m:
+            continue
+        step, letter, text = int(m.group(1)), m.group(2), m.group(3)
+        if step not in numbers:
+            raise StoryMapError("{} 的例外 {}{} 對不到主流程步驟 {}".format(rel, step, letter, step))
+        cause, _, result = (part.strip() for part in text.partition("→"))
+        exceptions.append((step, letter, cause, result))
+    exceptions.sort(key=lambda e: (e[0], e[1]))
+    ids = ["x{}{}".format(s, l) for s, l, _, _ in exceptions]
+    if len(set(ids)) != len(ids):
+        raise StoryMapError("{} 的例外流程編號重複".format(rel))
+
+    start = "<b>{} {}</b>".format(escape(code), escape(name))
+    pre = field(lines, "前置條件")
+    if pre:
+        start += "<br/>前置：{}".format(escape(pre))
+    done = field(lines, "完成後狀態")
+    end = "完成：{}".format(escape(done)) if done else "完成"
+
+    out = ["```mermaid"] + list(FLOW_FRONTMATTER) + ["flowchart TD"]
+    out.append(INDENT + 'S(["{}"])'.format(start))
+    for n, text in steps:
+        out.append(INDENT + 's{}["{} {}"]'.format(n, n, escape(text)))
+    out.append(INDENT + 'E(["{}"])'.format(end))
+    for (step, letter, cause, result), xid in zip(exceptions, ids):
+        label = "{}{} {}".format(step, letter, escape(cause))
+        if result:
+            label += "<br/>{}".format(escape(result))
+        out.append(INDENT + '{}["{}"]'.format(xid, label))
+    out.append(INDENT + " --> ".join(["S"] + ["s{}".format(n) for n, _ in steps] + ["E"]))
+    for (step, _, _, _), xid in zip(exceptions, ids):
+        out.append(INDENT + "s{} -.-> {}".format(step, xid))
+    for cls, style in FLOW_CLASS_DEFS:
+        out.append(INDENT + "classDef {} {}".format(cls, style))
+    out.append(INDENT + "class {} main".format(",".join("s{}".format(n) for n, _ in steps)))
+    if ids:
+        out.append(INDENT + "class {} ex".format(",".join(ids)))
+    out.append("```")
+    return out
 
 
-def generate(root, text):
+def main_flow_insert_at(lines):
+    """use case 檔沒有區塊時插在「## 主流程」之前。"""
+    for i, line in unfenced(lines):
+        m = HEADING.match(line)
+        if m and len(m.group(1)) == 2 and ("## " + m.group(2)).startswith(MAIN_FLOW):
+            return i
+    raise StoryMapError("找不到「{}」".format(MAIN_FLOW))
+
+
+# ---------- 組起來 ----------
+
+def expected_files(root):
+    """回傳 [(相對路徑, 絕對路徑, BOM, 換行, 現在的文字或 None, 應該的文字)]。"""
+    sm_path = os.path.join(root, STORY_MAP)
+    bom, newline, text = read_doc(sm_path)
     lines = text.split("\n")
     title = parse_title(lines)
     features = parse_features(lines)
+    role, activities, rows = parse_role_map(lines)
     uc_dir = os.path.join(root, USE_CASES)
-    names = os.listdir(uc_dir) if os.path.isdir(uc_dir) else []
-    return render(*build_tree(title, features, names, scenario_counts(root)))
+    names = sorted(os.listdir(uc_dir)) if os.path.isdir(uc_dir) else []
+    counts = scenario_counts(root)
+
+    grid = [(label, [build_cards(codes, features, names, counts) for codes in cells]) for label, cells in rows]
+    files = []
+    svg_path = os.path.join(root, STORY_MAP_SVG)
+    current_svg = None
+    if os.path.isfile(svg_path):
+        with open(svg_path, encoding="utf-8", newline="") as f:
+            current_svg = f.read()
+    files.append((STORY_MAP_SVG, svg_path, "", "\n", current_svg, render_svg(title, role, activities, grid)))
+    block = wrap_block([SVG_LINK])
+    files.append((STORY_MAP, sm_path, bom, newline, text, put_block(text, block, STORY_MAP, story_map_insert_at)))
+
+    for n in names:
+        m = re.match(r"^({})-(.+)\.md$".format(UC_CODE.pattern), n)
+        if not m:
+            continue
+        rel = "{}/{}".format(USE_CASES, n)
+        path = os.path.join(uc_dir, n)
+        if not os.path.isfile(path):
+            continue
+        ubom, unl, utext = read_doc(path)
+        flow = use_case_flow(rel, m.group(1), m.group(2), utext.split("\n"))
+        if flow is None:
+            continue
+        files.append((rel, path, ubom, unl, utext, put_block(utext, wrap_block(flow), rel, main_flow_insert_at)))
+    return files
 
 
 def run(root, write):
-    path = os.path.join(root, STORY_MAP)
-    if not os.path.isfile(path):
+    if not os.path.isfile(os.path.join(root, STORY_MAP)):
         return 0
-    # BOM 與換行符號拆出來，內部一律用無 BOM、LF 的文字，寫回時照原樣接回
-    with open(path, encoding="utf-8", newline="") as f:
-        raw = f.read()
-    bom = BOM if raw.startswith(BOM) else ""
-    newline = "\r\n" if "\r\n" in raw else "\n"
-    text = raw[len(bom):].replace("\r\n", "\n")
     try:
-        block = generate(root, text)
-        existing = current_block(text)
+        files = expected_files(root)
     except StoryMapError as e:
         print(e)
         return 1
-    if existing == block:
+    stale = [f for f in files if f[4] != f[5]]
+    if not stale:
         return 0
     if write:
-        try:
-            new = updated_text(text, block)
-        except StoryMapError as e:
-            print(e)
-            return 1
-        with open(path, "w", encoding="utf-8", newline="") as f:
-            f.write(bom + new.replace("\n", newline))
-        print("已更新 {} 的圖區塊".format(STORY_MAP))
+        for rel, path, bom, newline, _, new in stale:
+            write_doc(path, bom, newline, new)
+            print("已更新 {}".format(rel))
         return 0
-    if existing is None:
-        print("{} 沒有圖區塊。".format(STORY_MAP))
-    else:
-        print("{} 的圖區塊跟功能表算出來的不同。".format(STORY_MAP))
+    for rel, _, _, _, current, _ in stale:
+        print("{} {}".format(rel, "不存在" if current is None else "跟故事地圖與 use case 算出來的不同"))
     print("更新：{}".format(UPDATE_COMMAND))
-    print("算出來的應該是：")
-    print(block)
     return 1
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="story-map-diagram",
-        description="從 {} 的功能表產生範圍思維導圖，跟檔裡的區塊比對。".format(STORY_MAP),
+        description="從 {} 與 use case 產生故事地圖 SVG 與 use case 流程圖，跟檔案比對。".format(STORY_MAP),
     )
     parser.add_argument("--root", default=".", help="項目根目錄，預設目前目錄")
-    parser.add_argument("--write", action="store_true", help="寫回 story-map.md 的圖區塊")
+    parser.add_argument("--write", action="store_true", help="寫回 SVG 與各檔的圖區塊")
     args = parser.parse_args(argv)
     write = args.write or os.environ.get(WRITE_ENV) == "1"
     return run(args.root, write)

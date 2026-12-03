@@ -23,8 +23,8 @@
   pass_filenames: false
 
 - id: story-map-diagram
-  name: story-map-diagram（故事地圖的範圍導圖）
-  description: 從 docs/product/story-map.md 的功能表、use case 檔名與 feature 檔的 tag 算出 Mermaid mindmap，跟檔裡的圖區塊不同就失敗；STORY_MAP_DIAGRAM_WRITE=1 時寫回
+  name: story-map-diagram（故事地圖與 use case 流程圖）
+  description: 從 docs/product/story-map.md 的功能表與角色地圖產生 docs/product/story-map.svg，從各 use case 檔的主流程與例外流程產生 Mermaid 流程圖區塊；跟檔案不同就失敗，STORY_MAP_DIAGRAM_WRITE=1 時寫回
   entry: story-map-diagram
   language: python
   always_run: true

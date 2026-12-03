@@ -103,3 +103,12 @@ diff 審查：開了唯讀子代理，只給單子路徑與 `origin/main..HEAD`�
 - 驗收 3：協調在使用者放行 npx 後代跑。用 49a7a1a 對 faninsights 副本的產出，`mise x node@24.22.3 -- npx -y @mermaid-js/mermaid-cli` 轉圖成功，六個節點、括號與場景數（4、11、6、13、54）都正常顯示
 - 版面：預設的放射狀版面會把 UC01–04 散在四周。改成在 `mindmap` 前加 `---`／`config:`／`  layout: tidy-tree`／`---`，協調實測轉圖後由上到下依序是 UC01→UC04。補了測試：少了這段 frontmatter 的區塊算過期，會紅。README 也補了一句
 - faninsights 副本重跑 `--write` 後，check 綠
+
+15:17 backend-dc-story-map-diagram：畫法改向，改成兩層（協調轉述使用者看過草稿後的決定：「先這樣吧,後面再修正成希望的版本」）
+
+- 經過：mindmap 版使用者覺得不美觀、排列不直覺，先改成 flowchart LR（4dbeff3），後來因「看不出系統的主要 use case」整個重定。mindmap 與 flowchart LR 的產圖都拿掉；BOM、CRLF、`--all-files`、比對與 `STORY_MAP_DIAGRAM_WRITE` 的機制留著
+- 第一層：讀 story-map.md 的「<角色>的地圖」表（欄是活動、列是版本），格內的功能編號換成功能表的 use case 卡片，寫成 `docs/product/story-map.svg`。story-map.md 的圖區塊只剩 `![故事地圖](story-map.svg)` 一行。活動標題的寬度跟著該欄最多的卡片數延展；第一、二列之間畫「第一版範圍線」，字放在左側，草稿放右端會壓到卡片。框線依版本分：第一版、其他「第N版」、版本未定、未展開。字太長就壓縮字距
+- 第二層：有「## 主流程」的 use case 檔，在主流程之前放 Mermaid flowchart TD：開頭寫前置條件，結尾寫完成後狀態，例外從對應步驟用虛線岔出。例外的步驟編號對不到、或編號重複就報錯
+- 測試 150 個綠（REQUIRE_PRE_COMMIT=1）。涵蓋欄序照表頭、標題延展寬度、版本未定與未展開的樣式、例外對到步驟、例外對不到時報錯、兩層都是 check 紅 → WRITE → 綠
+- 驗收（faninsights 副本）：`--write` 產出 SVG、更新 story-map.md 與 2 份 use case 檔，再跑 check 綠。SVG 用 macOS `qlmanage` 轉 PNG 目視：欄序是登入、管理帳號、問答；「管理帳號」標題蓋住兩張卡；AC-UC04 是虛線，第二行寫「（版本未定）」；「接續過去的對話」是灰色點線、寫「未展開」；場景數 4、11、6、13、54
+- 第二層只產出 2 份，不是 5 份：faninsights 只有 AC-UC02、AC-UC03 有「## 主流程」，AC-UC01、AC-UC04、QA-UC01 照規則略過。`npx` 轉圖在本 session 仍被 auto mode 擋，請協調代跑
