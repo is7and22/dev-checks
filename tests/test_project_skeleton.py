@@ -170,11 +170,11 @@ class OptionalTest(SkeletonTestCase):
         self.write("README.md", "# 項目\n\n## 目錄\n")
         self.assertFailsWith(
             "缺：vendor/acceptance-docs（",
-            "缺：docs/驗收文件/README.md（",
-            "缺：docs/驗收文件/圖（",
-            "缺：docs/驗收文件/紀錄（",
+            "缺：docs/acceptance/README.md（",
+            "缺：docs/acceptance/figures（",
+            "缺：docs/acceptance/records（",
             "缺：scripts/acceptance/make-acceptance.sh（",
-            "缺：README.md 指到驗收文件說明的一行（例：`- 產驗收文件：[docs/驗收文件/README.md](docs/驗收文件/README.md)`）",
+            "缺：README.md 指到驗收文件說明的一行（例：`- 產驗收文件：[docs/acceptance/README.md](docs/acceptance/README.md)`）",
         )
 
     def test_acceptance_old_paths_fail(self):
@@ -186,20 +186,20 @@ class OptionalTest(SkeletonTestCase):
         self.write("documents/acceptance/README.md", "# 驗收文件\n")
         self.write("README.md", "# 項目\n\n## 目錄\n\n- 產驗收文件：[說明](documents/acceptance/README.md)\n")
         self.assertFailsWith(
-            "缺：docs/驗收文件/README.md（",
-            "缺：docs/驗收文件/圖（",
-            "缺：docs/驗收文件/紀錄（",
+            "缺：docs/acceptance/README.md（",
+            "缺：docs/acceptance/figures（",
+            "缺：docs/acceptance/records（",
             "缺：scripts/acceptance/make-acceptance.sh（",
             "放錯：documents/ → docs/",
         )
 
     def test_acceptance_new_paths_pass(self):
         self.write("project-skeleton.toml", 'optional = ["acceptance-docs"]\n')
-        self.write("docs/驗收文件/README.md", "# 驗收文件\n")
-        self.mkdir("docs/驗收文件/圖")
-        self.mkdir("docs/驗收文件/紀錄")
+        self.write("docs/acceptance/README.md", "# 驗收文件\n")
+        self.mkdir("docs/acceptance/figures")
+        self.mkdir("docs/acceptance/records")
         self.write("scripts/acceptance/make-acceptance.sh", "#!/bin/sh\n")
-        self.write("README.md", "# 項目\n\n## 目錄\n\n- 產驗收文件：[docs/驗收文件/README.md](docs/驗收文件/README.md)\n")
+        self.write("README.md", "# 項目\n\n## 目錄\n\n- 產驗收文件：[docs/acceptance/README.md](docs/acceptance/README.md)\n")
         upstream = os.path.join(self.tmp, "acceptance-docs")
         os.makedirs(upstream)
         git(upstream, "init", "-q")
@@ -234,14 +234,14 @@ class ReadmeTest(SkeletonTestCase):
 class AcceptancePointerTest(SkeletonTestCase):
     """宣告 acceptance-docs 時 README 要有一行指到驗收文件說明。其餘選配路徑先補齊，只看 README。"""
 
-    MISSING = "缺：README.md 指到驗收文件說明的一行（例：`- 產驗收文件：[docs/驗收文件/README.md](docs/驗收文件/README.md)`）"
+    MISSING = "缺：README.md 指到驗收文件說明的一行（例：`- 產驗收文件：[docs/acceptance/README.md](docs/acceptance/README.md)`）"
 
     def setUp(self):
         super().setUp()
         self.write("project-skeleton.toml", 'optional = ["acceptance-docs"]\n')
-        self.write("docs/驗收文件/README.md", "# 驗收文件\n")
-        self.mkdir("docs/驗收文件/圖")
-        self.mkdir("docs/驗收文件/紀錄")
+        self.write("docs/acceptance/README.md", "# 驗收文件\n")
+        self.mkdir("docs/acceptance/figures")
+        self.mkdir("docs/acceptance/records")
         self.write("scripts/acceptance/make-acceptance.sh", "#!/bin/sh\n")
         self.write("docs/驗收文件.md", "# 驗收文件\n")
 
@@ -276,7 +276,7 @@ class AcceptancePointerTest(SkeletonTestCase):
         self.assertReadmeFails("README.md 的連結指到不存在的檔：docs/沒有.md")
 
     def test_pointer_line_without_heading_passes(self):
-        self.readme("- 產驗收文件：[docs/驗收文件/README.md](docs/驗收文件/README.md)\n")
+        self.readme("- 產驗收文件：[docs/acceptance/README.md](docs/acceptance/README.md)\n")
         self.assertReadmePasses()
 
     def test_old_heading_without_link_fails(self):
@@ -305,8 +305,8 @@ class AcceptancePointerTest(SkeletonTestCase):
         self.assertReadmeFails(self.MISSING)
 
     def test_link_to_directory_does_not_count(self):
-        self.readme("- 驗收文件：[目錄](docs/驗收文件/紀錄)\n")
-        self.assertReadmeFails("README.md 的連結指到不存在的檔：docs/驗收文件/紀錄")
+        self.readme("- 驗收文件：[目錄](docs/acceptance/records)\n")
+        self.assertReadmeFails("README.md 的連結指到不存在的檔：docs/acceptance/records")
 
     def test_root_absolute_path_does_not_count(self):
         self.readme("- 驗收文件：[說明](/docs/驗收文件.md)\n")
@@ -333,7 +333,7 @@ class MisplacedTest(SkeletonTestCase):
             ("automated-tests", "放錯：automated-tests/ → e2e/"),
             ("doc", "放錯：doc/ → docs/"),
             ("docs/decisions", "放錯：docs/decisions/ → docs/adr/"),
-            ("documents", "放錯：documents/ → docs/（驗收文件放 docs/驗收文件/）"),
+            ("documents", "放錯：documents/ → docs/（驗收文件放 docs/acceptance/）"),
         )
         for rel, text in cases:
             with self.subTest(rel=rel):
@@ -428,6 +428,69 @@ class SubmoduleTest(SkeletonTestCase):
             '[submodule "vendor/infra-kit"]\n\tpath = vendor/infra-kit\n\turl = x\n',
         )
         self.assertFailsWith("缺：vendor/infra-kit（", "不是 submodule（gitlink）")
+
+
+class DirNameTest(SkeletonTestCase):
+    """git 追蹤的路徑，資料夾名有非 ASCII 字元就擋；檔名可以中文。"""
+
+    def track(self, *rels):
+        for rel in rels:
+            self.write(rel, "x\n")
+        git(self.root, "add", "--", *rels)
+
+    def test_chinese_dir_fails(self):
+        self.track("docs/開發/x.md")
+        out = self.assertFailsWith("資料夾名要用英文：docs/開發（檔名可以中文）")
+        self.assertNotIn("x.md", out)
+
+    def test_chinese_subdir_of_ascii_dir_fails(self):
+        self.track("docs/acceptance/圖/a.png")
+        self.assertFailsWith("資料夾名要用英文：docs/acceptance/圖（")
+
+    def test_same_dir_reported_once(self):
+        self.track("docs/開發/a.md", "docs/開發/b.md")
+        out = self.assertFailsWith("資料夾名要用英文：docs/開發（")
+        self.assertEqual(out.count("docs/開發（"), 1, out)
+
+    def test_nested_chinese_dirs_each_reported(self):
+        self.track("文件/子/a.md")
+        self.assertFailsWith("資料夾名要用英文：文件（", "資料夾名要用英文：文件/子（")
+
+    def test_gitkeep_only_dir_fails(self):
+        self.track("docs/紀錄/.gitkeep")
+        self.assertFailsWith("資料夾名要用英文：docs/紀錄（")
+
+    def test_chinese_file_names_pass(self):
+        self.track("docs/dev/本機開發.md", "docs/tasks/2026-12-03-中文主題.md", "說明.md")
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_untracked_chinese_dir_not_checked(self):
+        self.write("docs/草稿/a.md", "x\n")
+        self.assertPasses()
+
+    def test_checked_without_declaration_of_optional(self):
+        # 不論宣告什麼都查
+        self.write("project-skeleton.toml", 'optional = ["contracts"]\n')
+        self.mkdir("docs/contracts")
+        self.track("docs/開發/x.md")
+        self.assertFailsWith("資料夾名要用英文：docs/開發（")
+
+    def test_quotepath_true_still_detected(self):
+        # 使用者設了 core.quotepath=true（預設）也要抓到
+        git(self.root, "config", "core.quotepath", "true")
+        self.track("docs/開發/x.md")
+        self.assertFailsWith("資料夾名要用英文：docs/開發（")
+
+    def test_submodule_contents_not_listed(self):
+        upstream = os.path.join(self.tmp, "kit")
+        os.makedirs(os.path.join(upstream, "中文"))
+        with open(os.path.join(upstream, "中文", "a.txt"), "w") as f:
+            f.write("a\n")
+        git(upstream, "init", "-q")
+        git(upstream, "add", "-A")
+        git(upstream, "commit", "-q", "-m", "a")
+        git(self.root, "submodule", "add", "-q", upstream, "vendor/kit")
+        self.assertPasses()
 
 
 class GitmodulesParseTest(unittest.TestCase):

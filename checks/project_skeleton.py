@@ -55,9 +55,9 @@ OPTIONAL = {
     ),
     "acceptance-docs": (
         (ACCEPTANCE_DOCS, "submodule", "驗收文件共用 repo，釘 tag"),
-        ("docs/驗收文件/README.md", "file", "驗收文件說明"),
-        ("docs/驗收文件/圖", "dir", "驗收文件用的圖"),
-        ("docs/驗收文件/紀錄", "dir", "驗收紀錄"),
+        ("docs/acceptance/README.md", "file", "驗收文件說明"),
+        ("docs/acceptance/figures", "dir", "驗收文件用的圖"),
+        ("docs/acceptance/records", "dir", "驗收紀錄"),
         ("scripts/acceptance/make-acceptance.sh", "file", "產生驗收文件"),
     ),
 }
@@ -65,7 +65,7 @@ OPTIONAL = {
 README_SECTIONS = ("目錄",)
 # 宣告 acceptance-docs 時，README 要有一行同時含這個字樣與一個相對連結，連結目標存在
 README_ACCEPTANCE_WORD = "驗收文件"
-README_ACCEPTANCE_EXAMPLE = "- 產驗收文件：[docs/驗收文件/README.md](docs/驗收文件/README.md)"
+README_ACCEPTANCE_EXAMPLE = "- 產驗收文件：[docs/acceptance/README.md](docs/acceptance/README.md)"
 
 # (路徑, 種類, 應該放哪)
 MISPLACED_DIRS = (
@@ -73,7 +73,7 @@ MISPLACED_DIRS = (
     ("automated-tests", "e2e/（劇本測試）"),
     ("doc", "docs/"),
     ("docs/decisions", "docs/adr/（決定紀錄）"),
-    ("documents", "docs/（驗收文件放 docs/驗收文件/）"),
+    ("documents", "docs/（驗收文件放 docs/acceptance/）"),
 )
 DOCKER_COMPOSE = re.compile(r"^docker-compose.*\.ya?ml$")
 
@@ -202,6 +202,7 @@ def git(root, *args, own_repo=False):
         env = {k: v for k, v in os.environ.items() if k not in REPO_ENV}
     return subprocess.run(
         ["git", *args], cwd=root, capture_output=True, text=True, env=env,
+        encoding="utf-8", errors="replace",
     )
 
 
@@ -229,6 +230,32 @@ def check_submodule(root, rel, what, gitmodule_paths, report):
     elif not r.stdout.strip():
         head = git(sub, "rev-parse", "--short", "HEAD", own_repo=True).stdout.strip()
         report.error("{}：HEAD {} 不在 tag 上（submodule 要釘 tag）".format(rel, head))
+
+
+def non_ascii_dirs(paths):
+    """回傳路徑裡名字有非 ASCII 字元的資料夾（不含最後一段的檔名），依序去重。"""
+    found = {}
+    for path in paths:
+        parts = path.split("/")[:-1]
+        for i, part in enumerate(parts):
+            if not part.isascii():
+                found["/".join(parts[: i + 1])] = None
+    return list(found)
+
+
+def check_dir_names(root, report):
+    """git 追蹤的路徑，資料夾名要全是 ASCII；檔名可以中文。
+
+    用 -z：預設輸出會把非 ASCII 跳脫成 "\\346..."，看起來全是 ASCII。
+    submodule 只列掛點本身，不展開內容。
+    """
+    r = git(root, "ls-files", "-z")
+    if r.returncode != 0:
+        report.note("讀不到 git ls-files，資料夾名沒查：{}".format(r.stderr.strip()))
+        return
+    paths = [p for p in r.stdout.split("\0") if p]
+    for d in sorted(non_ascii_dirs(paths)):
+        report.error("資料夾名要用英文：{}（檔名可以中文）".format(d))
 
 
 def readme_lines(root):
@@ -322,6 +349,8 @@ def check(root):
                 report.missing("README.md「{}」一節".format(title), "標題要有這一節")
         if "acceptance-docs" in optional:
             check_acceptance_pointer(root, lines, report)
+
+    check_dir_names(root, report)
 
     for rel, where in MISPLACED_DIRS:
         if os.path.isdir(os.path.join(root, rel)):
