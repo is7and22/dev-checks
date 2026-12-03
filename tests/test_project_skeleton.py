@@ -154,8 +154,15 @@ class DeclarationTest(SkeletonTestCase):
 class OptionalTest(SkeletonTestCase):
     def test_contracts(self):
         self.write("project-skeleton.toml", 'optional = ["contracts"]\n')
-        self.assertFailsWith("缺：docs/contracts（契約）")
+        self.assertFailsWith(
+            "缺：docs/contracts（契約）",
+            "缺：docs/product/story-map.md（",
+            "缺：docs/product/use-cases（",
+        )
         self.mkdir("docs/contracts")
+        self.mkdir("docs/product/use-cases")
+        self.assertFailsWith("缺：docs/product/story-map.md（")
+        self.write("docs/product/story-map.md", "# 故事地圖\n")
         self.assertPasses()
 
     def test_design(self):
@@ -479,6 +486,8 @@ class DirNameTest(SkeletonTestCase):
         # 不論宣告什麼都查
         self.write("project-skeleton.toml", 'optional = ["contracts"]\n')
         self.mkdir("docs/contracts")
+        self.mkdir("docs/product/use-cases")
+        self.write("docs/product/story-map.md", "# 故事地圖\n")
         self.track("docs/開發/x.md")
         self.assertFailsWith("資料夾名要用英文：docs/開發（")
 
@@ -519,3 +528,160 @@ class GitmodulesParseTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UseCaseTagTest(SkeletonTestCase):
+    """宣告 contracts 時，feature 檔的每個場景要標 use case 編號，編號要有對應的檔。"""
+
+    def setUp(self):
+        super().setUp()
+        self.write("project-skeleton.toml", 'optional = ["contracts"]\n')
+        self.mkdir("docs/contracts")
+        self.write("docs/product/story-map.md", "# 故事地圖\n")
+        self.mkdir("docs/product/use-cases")
+        self.use_case("AC-UC02-登入.md")
+
+    def use_case(self, name):
+        self.write("docs/product/use-cases/" + name, "# use case\n")
+
+    def feature(self, rel, text):
+        self.write(rel, text)
+        git(self.root, "add", "--", rel)
+
+    # 會紅
+
+    def test_scenario_without_tag(self):
+        self.feature("e2e/a.feature", "Feature: 登入\n\n  Scenario: 密碼錯\n    Given x\n")
+        self.assertFailsWith("缺 use case 標記：e2e/a.feature:3 密碼錯")
+
+    def test_feature_tag_without_use_case_file(self):
+        self.feature("e2e/a.feature", "@AC-UC9\nFeature: 登入\n  Scenario: 一\n    Given x\n")
+        out = self.assertFailsWith("use case 不存在：@AC-UC9（e2e/a.feature:1）")
+        self.assertNotIn("缺 use case 標記", out)
+
+    def test_prefix_must_be_whole_number(self):
+        # 檔是 AC-UC02-…，打成 AC-UC2 不算
+        self.feature("e2e/a.feature", "@AC-UC2\nFeature: 登入\n  Scenario: 一\n    Given x\n")
+        self.assertFailsWith("use case 不存在：@AC-UC2（")
+
+    def test_number_prefix_does_not_match_longer_number(self):
+        self.use_case("AC-UC10-匯出.md")
+        self.feature("e2e/a.feature", "@AC-UC1\nFeature: 登入\n  Scenario: 一\n    Given x\n")
+        self.assertFailsWith("use case 不存在：@AC-UC1（")
+
+    def test_missing_story_map(self):
+        self.remove("docs/product/story-map.md")
+        self.assertFailsWith("缺：docs/product/story-map.md（故事地圖）")
+
+    def test_scenario_level_typo_checked(self):
+        # Feature 層對，場景層另標的打錯也要抓到
+        self.feature(
+            "e2e/a.feature",
+            "@AC-UC02\nFeature: 登入\n  @QA-UC01\n  Scenario: 一\n    Given x\n",
+        )
+        self.assertFailsWith("use case 不存在：@QA-UC01（e2e/a.feature:3）")
+
+    def test_same_code_reported_once(self):
+        self.feature("e2e/a.feature", "@AC-UC9\nFeature: 一\n  Scenario: 一\n    Given x\n")
+        self.feature("e2e/b.feature", "@AC-UC9\nFeature: 二\n  Scenario: 二\n    Given x\n")
+        out = self.assertFailsWith("use case 不存在：@AC-UC9（e2e/a.feature:1）")
+        self.assertEqual(out.count("@AC-UC9"), 1, out)
+
+    def test_only_other_tags(self):
+        self.feature("e2e/a.feature", "@wip @slow\nFeature: 登入\n  Scenario: 一\n    Given x\n")
+        self.assertFailsWith("缺 use case 標記：e2e/a.feature:3 一")
+
+    def test_zh_tw_scenario_without_tag(self):
+        self.feature(
+            "e2e/a.feature",
+            "# language: zh-TW\n功能: 登入\n\n  場景: 密碼錯\n    假設 x\n"
+            "  劇本：全形冒號\n    假設 x\n  場景大綱: 大綱\n    假設 <a>\n    例子:\n      | a |\n      | 1 |\n",
+        )
+        self.assertFailsWith(
+            "缺 use case 標記：e2e/a.feature:4 密碼錯",
+            "缺 use case 標記：e2e/a.feature:6 全形冒號",
+            "缺 use case 標記：e2e/a.feature:8 大綱",
+        )
+
+    def test_scenario_after_untagged_rule_does_not_inherit_previous_rule(self):
+        self.feature(
+            "e2e/a.feature",
+            "Feature: 登入\n  @AC-UC02\n  Rule: 甲\n    Scenario: 一\n      Given x\n"
+            "  Rule: 乙\n    Scenario: 二\n      Given x\n",
+        )
+        out = self.assertFailsWith("缺 use case 標記：e2e/a.feature:7 二")
+        self.assertNotIn(":4 一", out)
+
+    # 會綠
+
+    def test_feature_tag_covers_all_scenarios(self):
+        self.feature(
+            "e2e/a.feature",
+            "@AC-UC02\nFeature: 登入\n"
+            "  Scenario: 一\n    Given x\n  Scenario: 二\n    Given x\n  Example: 三\n    Given x\n",
+        )
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_extra_scenario_tag_with_both_files(self):
+        self.use_case("QA-UC01.md")
+        self.feature(
+            "e2e/a.feature",
+            "@AC-UC02 @wip\nFeature: 登入\n  Scenario: 一\n    Given x\n"
+            "  @QA-UC01 @slow\n  Scenario: 二\n    Given x\n",
+        )
+        self.assertPasses()
+
+    def test_rule_tag_inherited(self):
+        self.feature(
+            "e2e/a.feature",
+            "Feature: 登入\n  @AC-UC02\n  Rule: 規則\n    Scenario: 一\n      Given x\n",
+        )
+        self.assertPasses()
+
+    def test_examples_line_is_not_a_scenario(self):
+        self.feature(
+            "e2e/a.feature",
+            "@AC-UC02\nFeature: 登入\n  Scenario Outline: 大綱\n    Given <a>\n"
+            "    @wip\n    Examples:\n      | a |\n      | 1 |\n",
+        )
+        self.assertPasses()
+
+    def test_use_case_tag_on_examples_counts(self):
+        self.feature(
+            "e2e/a.feature",
+            "Feature: 登入\n  Scenario Outline: 大綱\n    Given <a>\n"
+            "    @AC-UC02\n    Examples:\n      | a |\n      | 1 |\n",
+        )
+        self.assertPasses()
+
+    def test_zh_tw_feature_tag(self):
+        self.feature(
+            "e2e/a.feature",
+            "# language: zh-TW\n@AC-UC02\n功能：登入\n"
+            "  場景: 一\n    假設 x\n  劇本: 二\n    假設 x\n"
+            "  劇本大綱: 三\n    假設 <a>\n    例子：\n      | a |\n      | 1 |\n"
+            "  規則: 甲\n    場景: 四\n      假設 x\n",
+        )
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_docstring_content_ignored(self):
+        self.feature(
+            "e2e/a.feature",
+            '@AC-UC02\nFeature: 登入\n  Scenario: 一\n    Given 內容\n      """\n'
+            '      @AC-UC99\n      Scenario: 不是場景\n      """\n',
+        )
+        self.assertPasses()
+
+    def test_use_case_dot_md(self):
+        self.use_case("BE-UC03.md")
+        self.feature("e2e/a.feature", "@BE-UC03\nFeature: 一\n  Scenario: 一\n    Given x\n")
+        self.assertPasses()
+
+    def test_untracked_feature_not_checked(self):
+        self.write("e2e/a.feature", "Feature: 登入\n  Scenario: 一\n    Given x\n")
+        self.assertPasses()
+
+    def test_not_checked_without_contracts(self):
+        self.write("project-skeleton.toml", "optional = []\n")
+        self.feature("e2e/a.feature", "Feature: 登入\n  Scenario: 一\n    Given x\n")
+        self.assertPasses()

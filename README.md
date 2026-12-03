@@ -10,7 +10,7 @@
 |---|---|---|
 | `ticket-format` | `docs/tasks/` 裡的派工單缺必要的行：「實際路徑：」「寫入端：」「驗收分派：」。檔名日期 2026-11-23 起（或檔名沒有日期）的單另要「最容易漏」一段或一行、「手冊：」，以及「範圍：」行含 backend／後端且內文含 OpenAPI、回傳或新欄位時的「舊版 app 相容：」 | 有 |
 | `forbidden-text` | repo 裡出現不該出現的字串，例如另一個 repo 的路徑或內部連結語法。字串由引用的項目用 `args` 給 | 有 |
-| `project-skeleton` | 項目骨架缺了或放錯地方。必要的檔與目錄、宣告了的選配、README 的「目錄」標題與驗收文件指標行、submodule 釘 tag、資料夾名只用英文；細節見下一節 | 有 |
+| `project-skeleton` | 項目骨架缺了或放錯地方。必要的檔與目錄、宣告了的選配、README 的「目錄」標題與驗收文件指標行、submodule 釘 tag、資料夾名只用英文、feature 檔的 use case 標記；細節見下一節 | 有 |
 
 ### project-skeleton
 
@@ -28,7 +28,7 @@ optional = ["contracts", "deploy"]
 
 | 選配 | 要有 |
 |---|---|
-| `contracts` | `docs/contracts/` |
+| `contracts` | `docs/contracts/`、`docs/product/story-map.md`（故事地圖）、`docs/product/use-cases/`（use case，檔名 `<編號>-<名稱>.md`）；feature 檔要標 use case 編號（見下） |
 | `design` | `docs/design/` |
 | `deploy` | submodule `vendor/infra-kit`（釘 tag）、`deploy/ansible/inventory/`、`deploy/ansible/vars/project.yaml` |
 | `acceptance-docs` | submodule `vendor/acceptance-docs`（釘 tag）、`docs/acceptance/README.md`（說明）、`docs/acceptance/figures/`、`docs/acceptance/records/`、`scripts/acceptance/make-acceptance.sh`；README 要有一行指到驗收文件說明（見下） |
@@ -48,6 +48,24 @@ submodule 釘 tag：`.gitmodules` 有登記、git index 裡是 gitlink；有 che
 
 資料夾名只用英文：不論宣告什麼都查。`git ls-files` 列出的每個路徑，除了最後一段的檔名，任何一層資料夾名有非 ASCII 字元就擋，印「資料夾名要用英文：<資料夾路徑>（檔名可以中文）」，同一個資料夾只印一次。`docs/dev/本機開發.md` 可以，`docs/開發/x.md` 不行。只有 `.gitkeep` 的空資料夾也在 `git ls-files` 裡，照樣查；沒追蹤的檔不查；submodule 只查掛點路徑，不查裡面的內容。
 
+feature 檔的 use case 標記：宣告了 `contracts` 才查。`git ls-files '*.feature'` 列出的每個檔，逐個場景算出它的 tag：Feature 層的 tag、`Rule` 層的 tag 與場景自己的 tag 合起來，Scenario Outline 另加它底下 `Examples` 的 tag。場景沒有任何一個 `@<大寫字母>-UC<數字>` 形式的 tag，印「缺 use case 標記：<檔>:<行> <場景名>」。有這種 tag，但 `docs/product/use-cases/` 底下沒有以「<編號>-」或「<編號>.」開頭的 `.md`，印「use case 不存在：@<編號>（<檔>:<行>）」，同一個編號只印一次。`@AC-UC2` 對不到 `AC-UC02-登入.md`，`@AC-UC1` 也對不到 `AC-UC10-匯出.md`。`@wip`、`@slow` 這類其他 tag 不管。
+
+一般標在 Feature 上，涵蓋底下所有場景；只有例外的場景才另標：
+
+```gherkin
+@AC-UC02
+Feature: 登入
+
+  Scenario: 密碼錯三次鎖帳號
+    Given ...
+
+  @QA-UC01 @slow
+  Scenario: 鎖定後客服解鎖
+    Given ...
+```
+
+只認行首（去掉空白後）的 `@` 與這些關鍵字，英文與 zh-TW 都收，冒號全形半形都可以：`Feature`／`功能`、`Rule`／`規則`、`Scenario`／`Example`／`場景`／`劇本`、`Scenario Outline`／`場景大綱`／`劇本大綱`、`Examples`／`例子`。`"""` 與 ```` ``` ```` 包起來的 doc string 裡的行不算。沒追蹤的 feature 檔不查。
+
 README 查兩件事。一是「目錄」標題在不在。二是宣告了 `acceptance-docs` 時，要有一行同時含「驗收文件」字樣與一個相對連結，且連結目標是存在的檔（目錄不算）；不用另開一節，例如：
 
 ```md
@@ -64,7 +82,7 @@ README 查兩件事。一是「目錄」標題在不在。二是宣告了 `accep
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/is7and22/dev-checks
-    rev: v0.3.3          # 用 tag，pre-commit autoupdate 升級
+    rev: v0.3.4          # 用 tag，pre-commit autoupdate 升級
     hooks:
       - id: ticket-format
       - id: forbidden-text

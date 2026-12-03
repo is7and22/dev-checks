@@ -39,11 +39,15 @@ CI = (".github/workflows", "bitbucket-pipelines.yml")
 
 INFRA_KIT = "vendor/infra-kit"
 ACCEPTANCE_DOCS = "vendor/acceptance-docs"
+STORY_MAP = "docs/product/story-map.md"
+USE_CASES = "docs/product/use-cases"
 
 # 選配名 → (路徑, 種類, 放什麼)；種類 submodule 另查釘 tag
 OPTIONAL = {
     "contracts": (
         ("docs/contracts", "dir", "契約"),
+        (STORY_MAP, "file", "故事地圖"),
+        (USE_CASES, "dir", "use case，檔名 <編號>-<名稱>.md"),
     ),
     "design": (
         ("docs/design", "dir", "介面設計"),
@@ -86,6 +90,19 @@ KEY_VALUE = re.compile(r"^\s*([A-Za-z][A-Za-z0-9-]*)\s*=\s*(.*?)\s*$")
 # 目標可含一層成對括號（docs/a(1).md）
 LINK = re.compile(r'\[[^\]]*\]\(\s*(<[^>]*>|[^()\s]+(?:\([^()\s]*\)[^()\s]*)*)(?:\s+(?:"[^"]*"|\'[^\']*\'))?\s*\)')
 URL_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+
+
+# feature 檔：只認行首（去空白後）的 tag 與這幾種關鍵字，不做完整 Gherkin 解析。
+# 英文與 zh-TW；冒號全形半形都收。長的寫前面（場景大綱 先於 場景、Examples 先於 Example）
+GHERKIN_KEYWORDS = (
+    ("feature", ("Feature", "功能")),
+    ("rule", ("Rule", "規則")),
+    ("outline", ("Scenario Outline", "場景大綱", "劇本大綱")),
+    ("examples", ("Examples", "例子")),
+    ("scenario", ("Scenario", "Example", "場景", "劇本")),
+)
+DOCSTRING = re.compile(r"^(\"\"\"|```)")
+USE_CASE_TAG = re.compile(r"^@[A-Z]+-UC[0-9]+$")
 
 
 class Report:
@@ -317,6 +334,98 @@ def check_acceptance_pointer(root, lines, report):
     )
 
 
+def gherkin_keyword(stripped):
+    """回傳 (種類, 冒號後的名稱)；不是認得的關鍵字行回傳 None。"""
+    for kind, words in GHERKIN_KEYWORDS:
+        for word in words:
+            if stripped.startswith(word):
+                rest = stripped[len(word):].lstrip(" \t")
+                if rest[:1] in (":", "："):
+                    return kind, rest[1:].strip()
+    return None
+
+
+def line_tags(stripped, lineno):
+    """tag 行回傳 [(tag, 行號)]；`#` 起是註解。"""
+    tags = []
+    for token in stripped.split():
+        if token.startswith("#"):
+            break
+        if token.startswith("@"):
+            tags.append((token, lineno))
+    return tags
+
+
+def feature_scenarios(text):
+    """回傳 [(行號, 場景名, [(tag, tag 所在行號)])]。
+
+    場景的 tag = Feature 層 + Rule 層 + 場景自己的；Scenario Outline 另加它底下 Examples 的 tag。
+    """
+    scenarios = []
+    feature_tags, rule_tags, pending = [], [], []
+    in_docstring = False
+    current = None
+    for lineno, line in enumerate(text.lstrip("\ufeff").splitlines(), 1):
+        stripped = line.strip()
+        if DOCSTRING.match(stripped):
+            in_docstring = not in_docstring
+            continue
+        if in_docstring or not stripped or stripped.startswith("#"):
+            continue
+        if stripped.startswith("@"):
+            pending.extend(line_tags(stripped, lineno))
+            continue
+        found = gherkin_keyword(stripped)
+        if found is None:
+            continue
+        kind, name = found
+        if kind == "feature":
+            feature_tags, rule_tags, current = pending, [], None
+        elif kind == "rule":
+            rule_tags, current = pending, None
+        elif kind == "examples":
+            if current is not None:
+                current[2].extend(pending)
+        else:
+            current = (lineno, name, feature_tags + rule_tags + pending)
+            scenarios.append(current)
+        pending = []
+    return scenarios
+
+
+def use_case_exists(code, names):
+    return any(
+        n.endswith(".md") and (n.startswith(code + "-") or n.startswith(code + "."))
+        for n in names
+    )
+
+
+def check_use_case_tags(root, report):
+    """每個場景要有 @<前綴>-UC<數字> 的 tag，且 docs/product/use-cases/ 有對應的檔。"""
+    r = git(root, "ls-files", "-z", "--", "*.feature")
+    if r.returncode != 0:
+        report.note("讀不到 git ls-files，use case 標記沒查：{}".format(r.stderr.strip()))
+        return
+    use_cases_dir = os.path.join(root, USE_CASES)
+    names = os.listdir(use_cases_dir) if os.path.isdir(use_cases_dir) else []
+    reported = set()
+    for rel in sorted(p for p in r.stdout.split("\0") if p):
+        path = os.path.join(root, rel)
+        if not os.path.isfile(path):
+            continue
+        with open(path, encoding="utf-8", errors="replace") as f:
+            text = f.read()
+        for lineno, name, tags in feature_scenarios(text):
+            codes = [(t[1:], at) for t, at in tags if USE_CASE_TAG.match(t)]
+            if not codes:
+                report.error("缺 use case 標記：{}:{} {}".format(rel, lineno, name))
+            for code, at in codes:
+                if code in reported or use_case_exists(code, names):
+                    continue
+                reported.add(code)
+                report.error("use case 不存在：@{}（{}:{}）".format(code, rel, at))
+
+
 def check(root):
     report = Report()
     optional = read_declaration(root, report)
@@ -340,6 +449,9 @@ def check(root):
                 check_submodule(root, rel, what, gitmodule_paths, report)
             elif not exists(root, rel, kind):
                 report.missing(rel, what)
+
+    if "contracts" in optional:
+        check_use_case_tags(root, report)
 
     lines = readme_lines(root)
     if lines is not None:
