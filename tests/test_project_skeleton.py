@@ -1,0 +1,299 @@
+import contextlib
+import io
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+from checks import project_skeleton
+
+GIT_ENV = dict(
+    {k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
+    GIT_AUTHOR_NAME="test",
+    GIT_AUTHOR_EMAIL="test@example.invalid",
+    GIT_COMMITTER_NAME="test",
+    GIT_COMMITTER_EMAIL="test@example.invalid",
+)
+
+
+def git(cwd, *args):
+    return subprocess.run(
+        ["git", "-c", "commit.gpgsign=false", "-c", "protocol.file.allow=always", *args],
+        cwd=cwd, check=True, env=GIT_ENV, capture_output=True, text=True,
+    ).stdout
+
+
+REQUIRED_FILES = {
+    "README.md": "# 項目\n\n## 目錄\n\n## 驗收文件\n",
+    "CLAUDE.md": "# 規則\n",
+    "mise.toml": "[tools]\n",
+    ".env.example": "A=1\n",
+    ".gitignore": ".env\n",
+    ".pre-commit-config.yaml": "repos: []\n",
+    "compose.yaml": "services: {}\n",
+    "scripts/check_all.sh": "#!/bin/sh\n",
+    "project-skeleton.toml": "optional = []\n",
+}
+REQUIRED_DIRS = (".claude/skills", ".github/workflows", "docs/tasks", "docs/adr")
+
+
+def run(root):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = project_skeleton.main(["--root", root])
+    return code, out.getvalue()
+
+
+class SkeletonTestCase(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = self._tmp.name
+        self.root = os.path.join(self.tmp, "proj")
+        os.makedirs(self.root)
+        git(self.root, "init", "-q")
+        for rel, text in REQUIRED_FILES.items():
+            self.write(rel, text)
+        for rel in REQUIRED_DIRS:
+            self.mkdir(rel)
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def write(self, rel, text):
+        path = os.path.join(self.root, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def mkdir(self, rel):
+        os.makedirs(os.path.join(self.root, rel), exist_ok=True)
+
+    def remove(self, rel):
+        path = os.path.join(self.root, rel)
+        if os.path.isdir(path):
+            shutil.rmtree(path)
+        else:
+            os.remove(path)
+
+    def assertPasses(self):
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out)
+        return out
+
+    def assertFailsWith(self, *texts):
+        code, out = run(self.root)
+        self.assertEqual(code, 1, out)
+        for text in texts:
+            self.assertIn(text, out)
+        return out
+
+
+class RequiredTest(SkeletonTestCase):
+    def test_complete_skeleton_passes(self):
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_each_missing_file(self):
+        for rel in REQUIRED_FILES:
+            if rel in ("project-skeleton.toml", "compose.yaml"):
+                continue
+            with self.subTest(rel=rel):
+                self.remove(rel)
+                self.assertFailsWith("缺：{}（".format(rel))
+                self.write(rel, REQUIRED_FILES[rel])
+
+    def test_each_missing_dir(self):
+        for rel in (".claude/skills", "docs/tasks", "docs/adr"):
+            with self.subTest(rel=rel):
+                self.remove(rel)
+                self.assertFailsWith("缺：{}（".format(rel))
+                self.mkdir(rel)
+
+    def test_compose_either_name(self):
+        self.remove("compose.yaml")
+        self.assertFailsWith("缺：compose.yaml 或 compose.yml（")
+        self.write("compose.yml", "services: {}\n")
+        self.assertPasses()
+
+    def test_ci_missing(self):
+        self.remove(".github/workflows")
+        self.assertFailsWith("缺：.github/workflows 或 bitbucket-pipelines.yml（")
+        self.write("bitbucket-pipelines.yml", "pipelines: {}\n")
+        self.assertPasses()
+
+    def test_ci_both(self):
+        self.write("bitbucket-pipelines.yml", "pipelines: {}\n")
+        self.assertFailsWith("CI 兩個都有：.github/workflows、bitbucket-pipelines.yml")
+
+
+class DeclarationTest(SkeletonTestCase):
+    def test_missing_declaration_shows_example(self):
+        self.remove("project-skeleton.toml")
+        self.assertFailsWith("缺：project-skeleton.toml（", "optional = [")
+
+    def test_declaration_without_optional_key(self):
+        self.write("project-skeleton.toml", "# 空\n")
+        self.assertFailsWith("要有 optional = [...]")
+
+    def test_declaration_invalid_toml(self):
+        self.write("project-skeleton.toml", "optional = [\n")
+        self.assertFailsWith("不是合法的 TOML")
+
+    def test_unknown_optional(self):
+        self.write("project-skeleton.toml", 'optional = ["契約"]\n')
+        self.assertFailsWith("不認得的選配：契約")
+
+
+class OptionalTest(SkeletonTestCase):
+    def test_contracts(self):
+        self.write("project-skeleton.toml", 'optional = ["contracts"]\n')
+        self.assertFailsWith("缺：docs/contracts（契約）")
+        self.mkdir("docs/contracts")
+        self.assertPasses()
+
+    def test_design(self):
+        self.write("project-skeleton.toml", 'optional = ["design"]\n')
+        self.assertFailsWith("缺：docs/design（")
+        self.mkdir("docs/design")
+        self.assertPasses()
+
+    def test_deploy_paths(self):
+        self.write("project-skeleton.toml", 'optional = ["deploy"]\n')
+        self.assertFailsWith(
+            "缺：vendor/infra-kit（",
+            "缺：deploy/ansible/inventory（",
+            "缺：deploy/ansible/vars/project.yaml（",
+        )
+
+    def test_acceptance_paths_and_readme_section(self):
+        self.write("project-skeleton.toml", 'optional = ["acceptance-docs"]\n')
+        self.write("README.md", "# 項目\n\n## 目錄\n")
+        self.assertFailsWith(
+            "缺：vendor/acceptance-docs（",
+            "缺：documents/acceptance/圖（",
+            "缺：documents/acceptance/紀錄（",
+            "缺：documents/acceptance/scripts/make-acceptance.sh（",
+            "缺：README.md「驗收文件」一節",
+        )
+
+    def test_optional_not_declared_is_not_checked(self):
+        # README 沒有「驗收文件」、沒有任何選配目錄，沒宣告就不查
+        self.write("README.md", "# 項目\n\n## 目錄\n")
+        self.assertPasses()
+
+
+class ReadmeTest(SkeletonTestCase):
+    def test_missing_toc_section(self):
+        self.write("README.md", "# 項目\n\n## 本機開發\n")
+        self.assertFailsWith("缺：README.md「目錄」一節")
+
+    def test_heading_inside_code_fence_does_not_count(self):
+        self.write("README.md", "# 項目\n\n```md\n## 目錄\n```\n")
+        self.assertFailsWith("缺：README.md「目錄」一節")
+
+    def test_heading_level_does_not_matter(self):
+        self.write("README.md", "# 項目\n\n### 目錄 ###\n")
+        self.assertPasses()
+
+
+class MisplacedTest(SkeletonTestCase):
+    def test_each_misplaced_dir(self):
+        cases = (
+            ("tests/e2e", "放錯：tests/e2e/ → e2e/"),
+            ("automated-tests", "放錯：automated-tests/ → e2e/"),
+            ("doc", "放錯：doc/ → docs/"),
+            ("docs/decisions", "放錯：docs/decisions/ → docs/adr/"),
+        )
+        for rel, text in cases:
+            with self.subTest(rel=rel):
+                self.mkdir(rel)
+                self.assertFailsWith(text)
+                self.remove(rel)
+        self.assertPasses()
+
+    def test_docker_compose_files(self):
+        for name in ("docker-compose.yml", "docker-compose.dev.yaml"):
+            with self.subTest(name=name):
+                self.write(name, "services: {}\n")
+                self.assertFailsWith("放錯：{} → compose.yaml 或 compose.yml".format(name))
+                self.remove(name)
+        # compose 的其他名字不算放錯
+        self.write("compose.dev.yml", "services: {}\n")
+        self.assertPasses()
+
+    def test_submodule_outside_vendor(self):
+        # git 寫 .gitmodules 時 key 前面是 tab
+        self.write(
+            ".gitmodules",
+            '[submodule "lib/kit"]\n\tpath = lib/kit\n\turl = https://example.invalid/kit.git\n',
+        )
+        self.assertFailsWith("放錯：lib/kit（.gitmodules 的 submodule lib/kit） → vendor/kit")
+
+
+class SubmoduleTest(SkeletonTestCase):
+    def setUp(self):
+        super().setUp()
+        self.mkdir("deploy/ansible/inventory")
+        self.write("deploy/ansible/vars/project.yaml", "a: 1\n")
+        self.write("project-skeleton.toml", 'optional = ["deploy"]\n')
+        self.upstream = os.path.join(self.tmp, "infra-kit")
+        os.makedirs(self.upstream)
+        git(self.upstream, "init", "-q")
+        with open(os.path.join(self.upstream, "a.txt"), "w") as f:
+            f.write("a\n")
+        git(self.upstream, "add", "-A")
+        git(self.upstream, "commit", "-q", "-m", "a")
+        git(self.upstream, "tag", "v0.1.0")
+
+    def add_submodule(self):
+        git(self.root, "submodule", "add", "-q", self.upstream, "vendor/infra-kit")
+
+    def test_checked_out_on_tag_passes(self):
+        self.add_submodule()
+        self.assertPasses()
+
+    def test_checked_out_off_tag_fails(self):
+        self.add_submodule()
+        sub = os.path.join(self.root, "vendor/infra-kit")
+        git(sub, "commit", "-q", "--allow-empty", "-m", "untagged")
+        self.assertFailsWith("vendor/infra-kit：HEAD ", "不在 tag 上")
+
+    def test_not_checked_out_passes_with_note(self):
+        self.add_submodule()
+        sub = os.path.join(self.root, "vendor/infra-kit")
+        shutil.rmtree(sub)
+        os.makedirs(sub)  # CI 不拉 submodule 時留下的空目錄
+        out = self.assertPasses()
+        self.assertIn("vendor/infra-kit：未 checkout，tag 沒查", out)
+
+    def test_gitlink_without_gitmodules_entry(self):
+        sha = git(self.upstream, "rev-parse", "HEAD").strip()
+        git(self.root, "update-index", "--add", "--cacheinfo", "160000,{},vendor/infra-kit".format(sha))
+        self.assertFailsWith("缺：vendor/infra-kit（", ".gitmodules 沒有登記")
+
+    def test_gitmodules_entry_without_gitlink(self):
+        self.write(
+            ".gitmodules",
+            '[submodule "vendor/infra-kit"]\n\tpath = vendor/infra-kit\n\turl = x\n',
+        )
+        self.assertFailsWith("缺：vendor/infra-kit（", "不是 submodule（gitlink）")
+
+
+class GitmodulesParseTest(unittest.TestCase):
+    def test_tabs_spaces_quotes_and_comments(self):
+        with tempfile.TemporaryDirectory() as root:
+            with open(os.path.join(root, ".gitmodules"), "w", encoding="utf-8") as f:
+                f.write(
+                    "# 註解\n"
+                    '[submodule "a"]\n\tpath = vendor/a\n'
+                    '[submodule "b"]\n    path=vendor/b/\n'
+                    '[submodule "c"]\n  path = "vendor/c d"\n'
+                )
+            self.assertEqual(
+                project_skeleton.parse_gitmodules(root),
+                {"a": "vendor/a", "b": "vendor/b", "c": "vendor/c d"},
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

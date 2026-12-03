@@ -1,0 +1,286 @@
+"""project-skeleton：項目骨架缺了、或放錯地方就失敗。
+
+pre-commit 用 `always_run: true`、`pass_filenames: false` 呼叫，工作目錄是項目根目錄。
+只讀檔案樹、`.gitmodules` 與 git index，不寫任何東西。
+
+選配由項目根目錄的 `project-skeleton.toml` 宣告（格式見 DECLARATION_EXAMPLE）。
+沒有這個檔就失敗：選配一律從宣告來，不從檔案樹猜。
+"""
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+
+DECLARATION = "project-skeleton.toml"
+DECLARATION_EXAMPLE = """\
+# project-skeleton.toml：本項目選了哪些選配；沒有選配就寫 optional = []
+# 可選：contracts（契約）、design（介面）、deploy（部署）、acceptance-docs（驗收文件）
+optional = ["contracts", "deploy"]
+"""
+
+# (位置, 種類, 放什麼)。種類：file、dir
+REQUIRED = (
+    ("README.md", "file", "怎麼起、怎麼測；要有「目錄」一節"),
+    ("CLAUDE.md", "file", "項目規則、技術 skill 指標"),
+    (".claude/skills", "dir", "技術 skill"),
+    ("mise.toml", "file", "工具版本"),
+    (".env.example", "file", "設定範例；.env 不進版控"),
+    (".gitignore", "file", "至少排除 .env"),
+    (".pre-commit-config.yaml", "file", "引用 dev-checks"),
+    ("scripts/check_all.sh", "file", "全套檢查，CI 只呼叫它"),
+    ("docs/tasks", "dir", "派工單"),
+    ("docs/adr", "dir", "決定紀錄"),
+)
+COMPOSE = ("compose.yaml", "compose.yml")
+CI = (".github/workflows", "bitbucket-pipelines.yml")
+
+INFRA_KIT = "vendor/infra-kit"
+ACCEPTANCE_DOCS = "vendor/acceptance-docs"
+
+# 選配名 → (路徑, 種類, 放什麼)；種類 submodule 另查釘 tag
+OPTIONAL = {
+    "contracts": (
+        ("docs/contracts", "dir", "契約"),
+    ),
+    "design": (
+        ("docs/design", "dir", "介面設計"),
+    ),
+    "deploy": (
+        (INFRA_KIT, "submodule", "部署共用 repo，釘 tag"),
+        ("deploy/ansible/inventory", "dir", "部署主機清單"),
+        ("deploy/ansible/vars/project.yaml", "file", "項目的部署變數"),
+    ),
+    "acceptance-docs": (
+        (ACCEPTANCE_DOCS, "submodule", "驗收文件共用 repo，釘 tag"),
+        ("documents/acceptance/圖", "dir", "驗收文件用的圖"),
+        ("documents/acceptance/紀錄", "dir", "驗收紀錄"),
+        ("documents/acceptance/scripts/make-acceptance.sh", "file", "產生驗收文件"),
+    ),
+}
+
+README_SECTIONS = ("目錄",)
+README_SECTIONS_ACCEPTANCE = ("驗收文件",)
+
+# (路徑, 種類, 應該放哪)
+MISPLACED_DIRS = (
+    ("tests/e2e", "e2e/（劇本測試）"),
+    ("automated-tests", "e2e/（劇本測試）"),
+    ("doc", "docs/"),
+    ("docs/decisions", "docs/adr/（決定紀錄）"),
+)
+DOCKER_COMPOSE = re.compile(r"^docker-compose.*\.ya?ml$")
+
+HEADING = re.compile(r"^ {0,3}#{1,6}\s+(.*?)\s*#*\s*$")
+FENCE = re.compile(r"^ {0,3}(```|~~~)")
+# .gitmodules 是 git config 格式：section 行與 key = value，行首可能有 tab 或空白
+SECTION = re.compile(r'^\s*\[\s*submodule\s+"(.*)"\s*\]\s*$')
+KEY_VALUE = re.compile(r"^\s*([A-Za-z][A-Za-z0-9-]*)\s*=\s*(.*?)\s*$")
+
+
+class Report:
+    def __init__(self):
+        self.failed = False
+
+    def missing(self, path, what):
+        self.failed = True
+        print("缺：{}（{}）".format(path, what))
+
+    def misplaced(self, path, where):
+        self.failed = True
+        print("放錯：{} → {}".format(path, where))
+
+    def error(self, text):
+        self.failed = True
+        print(text)
+
+    def note(self, text):
+        print(text)
+
+
+def read_declaration(root, report):
+    """回傳宣告的選配 list；宣告檔沒有或寫錯時印出原因並回傳 []。"""
+    path = os.path.join(root, DECLARATION)
+    if not os.path.isfile(path):
+        report.error(
+            "缺：{}（宣告本項目選了哪些選配；沒有選配也要有這個檔）。範例：\n{}".format(
+                DECLARATION, DECLARATION_EXAMPLE
+            )
+        )
+        return []
+    try:
+        import tomllib
+    except ImportError:  # Python 3.10 以前
+        report.error("{} 要用 Python 3.11 以上讀（標準函式庫 tomllib）".format(DECLARATION))
+        return []
+    try:
+        with open(path, "rb") as f:
+            data = tomllib.load(f)
+    except tomllib.TOMLDecodeError as e:
+        report.error("{} 不是合法的 TOML：{}。範例：\n{}".format(DECLARATION, e, DECLARATION_EXAMPLE))
+        return []
+    optional = data.get("optional")
+    if not isinstance(optional, list) or not all(isinstance(x, str) for x in optional):
+        report.error(
+            "{} 要有 optional = [...]（字串清單，沒有選配寫 []）。範例：\n{}".format(
+                DECLARATION, DECLARATION_EXAMPLE
+            )
+        )
+        return []
+    unknown = [x for x in optional if x not in OPTIONAL]
+    if unknown:
+        report.error(
+            "{} 的 optional 有不認得的選配：{}。可選：{}".format(
+                DECLARATION, "、".join(unknown), "、".join(OPTIONAL)
+            )
+        )
+    return [x for x in optional if x in OPTIONAL]
+
+
+def exists(root, rel, kind):
+    p = os.path.join(root, rel)
+    return os.path.isdir(p) if kind == "dir" else os.path.isfile(p)
+
+
+def parse_gitmodules(root):
+    """回傳 {name: path}；沒有 .gitmodules 時回傳 {}。"""
+    path = os.path.join(root, ".gitmodules")
+    if not os.path.isfile(path):
+        return {}
+    result = {}
+    name = None
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            stripped = line.strip()
+            if not stripped or stripped[0] in "#;":
+                continue
+            m = SECTION.match(line)
+            if m:
+                name = m.group(1)
+                continue
+            if stripped.startswith("["):
+                name = None
+                continue
+            m = KEY_VALUE.match(line)
+            if m and name is not None and m.group(1).lower() == "path":
+                value = m.group(2)
+                if len(value) >= 2 and value[0] == value[-1] == '"':
+                    value = value[1:-1]
+                result[name] = value.rstrip("/")
+    return result
+
+
+def git(root, *args):
+    return subprocess.run(
+        ["git", *args], cwd=root, capture_output=True, text=True,
+    )
+
+
+def is_gitlink(root, rel):
+    r = git(root, "ls-files", "--stage", "--", rel)
+    return r.returncode == 0 and any(
+        line.split(None, 1)[0] == "160000" for line in r.stdout.splitlines() if line
+    )
+
+
+def check_submodule(root, rel, what, gitmodule_paths, report):
+    if rel not in gitmodule_paths:
+        report.missing(rel, "{}；.gitmodules 沒有登記 path = {}".format(what, rel))
+        return
+    if not is_gitlink(root, rel):
+        report.missing(rel, "{}；git index 裡不是 submodule（gitlink）".format(what))
+        return
+    sub = os.path.join(root, rel)
+    if not os.path.exists(os.path.join(sub, ".git")):
+        report.note("{}：未 checkout，tag 沒查".format(rel))
+        return
+    r = git(sub, "tag", "--points-at", "HEAD")
+    if r.returncode != 0:
+        report.error("{}：讀不到 submodule 的 tag：{}".format(rel, r.stderr.strip()))
+    elif not r.stdout.strip():
+        head = git(sub, "rev-parse", "--short", "HEAD").stdout.strip()
+        report.error("{}：HEAD {} 不在 tag 上（submodule 要釘 tag）".format(rel, head))
+
+
+def readme_headings(root):
+    path = os.path.join(root, "README.md")
+    if not os.path.isfile(path):
+        return None
+    headings = set()
+    in_fence = False
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            line = line.rstrip("\n").lstrip("﻿")
+            if FENCE.match(line):
+                in_fence = not in_fence
+                continue
+            if in_fence:
+                continue
+            m = HEADING.match(line)
+            if m:
+                headings.add(m.group(1))
+    return headings
+
+
+def check(root):
+    report = Report()
+    optional = read_declaration(root, report)
+
+    for rel, kind, what in REQUIRED:
+        if not exists(root, rel, kind):
+            report.missing(rel, what)
+    if not any(exists(root, c, "file") for c in COMPOSE):
+        report.missing(" 或 ".join(COMPOSE), "本機與部署共用的服務")
+    ci = [c for c, kind in zip(CI, ("dir", "file")) if exists(root, c, kind)]
+    if not ci:
+        report.missing(" 或 ".join(CI), "CI，兩者恰好一個")
+    elif len(ci) > 1:
+        report.error("CI 兩個都有：{}（只能留一個）".format("、".join(ci)))
+
+    gitmodules = parse_gitmodules(root)
+    gitmodule_paths = set(gitmodules.values())
+    for name in optional:
+        for rel, kind, what in OPTIONAL[name]:
+            if kind == "submodule":
+                check_submodule(root, rel, what, gitmodule_paths, report)
+            elif not exists(root, rel, kind):
+                report.missing(rel, what)
+
+    headings = readme_headings(root)
+    if headings is not None:
+        wanted = README_SECTIONS
+        if "acceptance-docs" in optional:
+            wanted += README_SECTIONS_ACCEPTANCE
+        for title in wanted:
+            if title not in headings:
+                report.missing("README.md「{}」一節".format(title), "標題要有這一節")
+
+    for rel, where in MISPLACED_DIRS:
+        if os.path.isdir(os.path.join(root, rel)):
+            report.misplaced(rel + "/", where)
+    for entry in sorted(os.listdir(root)):
+        if DOCKER_COMPOSE.match(entry) and os.path.isfile(os.path.join(root, entry)):
+            report.misplaced(entry, "compose.yaml 或 compose.yml")
+    for name, rel in sorted(gitmodules.items()):
+        if not rel.startswith("vendor/"):
+            report.misplaced(
+                "{}（.gitmodules 的 submodule {}）".format(rel, name),
+                "vendor/{}".format(os.path.basename(rel)),
+            )
+
+    return 1 if report.failed else 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        prog="project-skeleton",
+        description="項目骨架缺了或放錯地方就失敗。選配在 {} 宣告。".format(DECLARATION),
+    )
+    parser.add_argument("--root", default=".", help="項目根目錄，預設目前目錄")
+    args = parser.parse_args(argv)
+    return check(args.root)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

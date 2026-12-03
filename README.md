@@ -10,6 +10,42 @@
 |---|---|---|
 | `ticket-format` | `docs/tasks/` 裡的派工單缺必要的行：「實際路徑：」「寫入端：」「驗收分派：」。檔名日期 2026-11-23 起（或檔名沒有日期）的單另要「最容易漏」一段或一行、「手冊：」，以及「範圍：」行含 backend／後端且內文含 OpenAPI、回傳或新欄位時的「舊版 app 相容：」 | 有 |
 | `forbidden-text` | repo 裡出現不該出現的字串，例如另一個 repo 的路徑或內部連結語法。字串由引用的項目用 `args` 給 | 有 |
+| `project-skeleton` | 項目骨架缺了或放錯地方。必要的檔與目錄、宣告了的選配、README 的標題、submodule 釘 tag；細節見下一節 | 有 |
+
+### project-skeleton
+
+項目根目錄要有 `project-skeleton.toml`，宣告選了哪些選配。沒有選配也要有這個檔並寫 `optional = []`，沒有這個檔就失敗。用 TOML 是因為標準函式庫 `tomllib` 讀得了（Python 3.11 起）。
+
+```toml
+# project-skeleton.toml
+# 可選：contracts（契約）、design（介面）、deploy（部署）、acceptance-docs（驗收文件）
+optional = ["contracts", "deploy"]
+```
+
+每個項目都要有：`README.md`（含「目錄」一節）、`CLAUDE.md`、`.claude/skills/`、`mise.toml`、`.env.example`、`.gitignore`、`.pre-commit-config.yaml`、`compose.yaml` 或 `compose.yml`、`scripts/check_all.sh`、`docs/tasks/`、`docs/adr/`，以及 CI：`.github/workflows/` 與 `bitbucket-pipelines.yml` 恰好一個。
+
+宣告了選配才查：
+
+| 選配 | 要有 |
+|---|---|
+| `contracts` | `docs/contracts/` |
+| `design` | `docs/design/` |
+| `deploy` | submodule `vendor/infra-kit`（釘 tag）、`deploy/ansible/inventory/`、`deploy/ansible/vars/project.yaml` |
+| `acceptance-docs` | submodule `vendor/acceptance-docs`（釘 tag）、`documents/acceptance/圖/`、`documents/acceptance/紀錄/`、`documents/acceptance/scripts/make-acceptance.sh`；README 要有「驗收文件」一節 |
+
+submodule 釘 tag：`.gitmodules` 有登記、git index 裡是 gitlink；有 checkout 時另查 HEAD 正好在一個 tag 上。沒有 checkout 時（CI 不拉 private submodule）印「未 checkout，tag 沒查」，不算失敗。
+
+放錯地方：
+
+| 路徑 | 應該放哪 |
+|---|---|
+| `tests/e2e/`、`automated-tests/` | `e2e/`（劇本測試，用到才建） |
+| 根目錄的 `docker-compose*.yml`、`docker-compose*.yaml` | `compose.yaml` 或 `compose.yml` |
+| `.gitmodules` 裡不在 `vendor/` 底下的 submodule | `vendor/` |
+| `doc/` | `docs/` |
+| `docs/decisions/` | `docs/adr/` |
+
+README 只查標題在不在，不查內容。這支 hook 只在項目的 `.pre-commit-config.yaml` 寫了 `- id: project-skeleton` 才跑。
 
 每支檢查都附會紅的測試：放一份違規的檔，確認檢查擋下並說出缺什麼。
 
@@ -19,11 +55,12 @@
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/is7and22/dev-checks
-    rev: v0.2.0          # 用 tag，pre-commit autoupdate 升級
+    rev: v0.3.0          # 用 tag，pre-commit autoupdate 升級
     hooks:
       - id: ticket-format
       - id: forbidden-text
         args: [--pattern, "某個不該出現的字串"]
+      - id: project-skeleton
 ```
 
 ```sh

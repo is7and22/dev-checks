@@ -157,6 +157,37 @@ class PreCommitFrameworkTest(unittest.TestCase):
         code, out = self.pre_commit("run", "--all-files")
         self.assertEqual(code, 0, out)
 
+    def test_project_skeleton_try_repo_red_then_green(self):
+        # always_run、pass_filenames: false：沒有相關檔案改動也要跑，且不接檔名
+        skeleton = {
+            "README.md": "# 假項目\n\n## 目錄\n",
+            "CLAUDE.md": "# 規則\n",
+            ".claude/skills/a/SKILL.md": "# skill\n",
+            "mise.toml": "[tools]\n",
+            ".env.example": "A=1\n",
+            ".gitignore": ".env\n",
+            ".pre-commit-config.yaml": "repos: []\n",
+            "compose.yaml": "services: {}\n",
+            "scripts/check_all.sh": "#!/bin/sh\n",
+            ".github/workflows/ci.yml": "on: push\n",
+            "docs/tasks/README.md": "# 單\n",
+            "docs/adr/0001.md": "# 決定\n",
+        }
+        for rel, text in skeleton.items():
+            self.write(rel, text)
+        code, out = self.pre_commit("try-repo", self.snapshot, "project-skeleton", "--all-files")
+        self.assertNotEqual(code, 0, out)
+        self.assertIn("缺：project-skeleton.toml", out)
+
+        self.write("project-skeleton.toml", "optional = []\n")
+        code, out = self.pre_commit("try-repo", self.snapshot, "project-skeleton", "--all-files")
+        self.assertEqual(code, 0, out)
+
+        self.write("tests/e2e/a.spec.ts", "// 劇本\n")
+        code, out = self.pre_commit("try-repo", self.snapshot, "project-skeleton", "--files", "README.md")
+        self.assertNotEqual(code, 0, out)
+        self.assertIn("放錯：tests/e2e/ → e2e/", out)
+
 
 if __name__ == "__main__":
     unittest.main()
