@@ -10,7 +10,7 @@
 |---|---|---|
 | `ticket-format` | `docs/tasks/` 裡的派工單缺必要的行：「實際路徑：」「寫入端：」「驗收分派：」。檔名日期 2026-11-23 起（或檔名沒有日期）的單另要「最容易漏」一段或一行、「手冊：」，以及「範圍：」行含 backend／後端且內文含 OpenAPI、回傳或新欄位時的「舊版 app 相容：」 | 有 |
 | `forbidden-text` | repo 裡出現不該出現的字串，例如另一個 repo 的路徑或內部連結語法。字串由引用的項目用 `args` 給 | 有 |
-| `project-skeleton` | 項目骨架缺了或放錯地方。必要的檔與目錄、宣告了的選配、README 的標題、submodule 釘 tag；細節見下一節 | 有 |
+| `project-skeleton` | 項目骨架缺了或放錯地方。必要的檔與目錄、宣告了的選配、README 的「目錄」標題與驗收文件指標行、submodule 釘 tag；細節見下一節 | 有 |
 
 ### project-skeleton
 
@@ -31,7 +31,7 @@ optional = ["contracts", "deploy"]
 | `contracts` | `docs/contracts/` |
 | `design` | `docs/design/` |
 | `deploy` | submodule `vendor/infra-kit`（釘 tag）、`deploy/ansible/inventory/`、`deploy/ansible/vars/project.yaml` |
-| `acceptance-docs` | submodule `vendor/acceptance-docs`（釘 tag）、`documents/acceptance/圖/`、`documents/acceptance/紀錄/`、`documents/acceptance/scripts/make-acceptance.sh`；README 要有「驗收文件」一節 |
+| `acceptance-docs` | submodule `vendor/acceptance-docs`（釘 tag）、`documents/acceptance/圖/`、`documents/acceptance/紀錄/`、`documents/acceptance/scripts/make-acceptance.sh`；README 要有一行指到驗收文件說明（見下） |
 
 submodule 釘 tag：`.gitmodules` 有登記、git index 裡是 gitlink；有 checkout 時另查 HEAD 正好在一個 tag 上。沒有 checkout 時（CI 不拉 private submodule）印「未 checkout，tag 沒查」，不算失敗。pre-commit 只在失敗時顯示輸出，要看到這行用 `pre-commit run -v`。
 
@@ -45,7 +45,13 @@ submodule 釘 tag：`.gitmodules` 有登記、git index 裡是 gitlink；有 che
 | `doc/` | `docs/` |
 | `docs/decisions/` | `docs/adr/` |
 
-README 只查標題在不在，不查內容。這支 hook 只在項目的 `.pre-commit-config.yaml` 寫了 `- id: project-skeleton` 才跑。
+README 查兩件事。一是「目錄」標題在不在。二是宣告了 `acceptance-docs` 時，要有一行同時含「驗收文件」字樣與一個相對連結，且連結目標是存在的檔（目錄不算）；不用另開一節，例如：
+
+```md
+- 產驗收文件：[docs/驗收文件.md](docs/驗收文件.md)
+```
+
+連結相對 README 所在目錄解析，先去掉 `#` 之後的錨點與 `?` 之後的查詢字串，再做 URL 解碼（中文檔名寫成 `%E9%A9%97...` 也查得到）。`http:` 這類網址、`/` 開頭的路徑、只有錨點的連結、code fence 裡的行不算。路徑含括號時只認一層成對括號，更複雜的用 `<>` 包起來。只有「驗收文件」標題、內文沒有連結的舊寫法會被擋。這支 hook 只在項目的 `.pre-commit-config.yaml` 寫了 `- id: project-skeleton` 才跑。
 
 每支檢查都附會紅的測試：放一份違規的檔，確認檢查擋下並說出缺什麼。
 
@@ -55,7 +61,7 @@ README 只查標題在不在，不查內容。這支 hook 只在項目的 `.pre-
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/is7and22/dev-checks
-    rev: v0.3.0          # 用 tag，pre-commit autoupdate 升級
+    rev: v0.3.1          # 用 tag，pre-commit autoupdate 升級
     hooks:
       - id: ticket-format
       - id: forbidden-text

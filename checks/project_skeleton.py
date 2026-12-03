@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 import sys
+import urllib.parse
 
 DECLARATION = "project-skeleton.toml"
 DECLARATION_EXAMPLE = """\
@@ -61,7 +62,9 @@ OPTIONAL = {
 }
 
 README_SECTIONS = ("目錄",)
-README_SECTIONS_ACCEPTANCE = ("驗收文件",)
+# 宣告 acceptance-docs 時，README 要有一行同時含這個字樣與一個相對連結，連結目標存在
+README_ACCEPTANCE_WORD = "驗收文件"
+README_ACCEPTANCE_EXAMPLE = "- 產驗收文件：[docs/驗收文件.md](docs/驗收文件.md)"
 
 # (路徑, 種類, 應該放哪)
 MISPLACED_DIRS = (
@@ -77,6 +80,10 @@ FENCE = re.compile(r"^ {0,3}(```|~~~)")
 # .gitmodules 是 git config 格式：section 行與 key = value，行首可能有 tab 或空白
 SECTION = re.compile(r'^\s*\[\s*submodule\s+"(.*)"\s*\]\s*$', re.IGNORECASE)
 KEY_VALUE = re.compile(r"^\s*([A-Za-z][A-Za-z0-9-]*)\s*=\s*(.*?)\s*$")
+# Markdown 行內連結 [文字](目標) 或 [文字](目標 "標題")；目標可用 <> 包起來
+# 目標可含一層成對括號（docs/a(1).md）
+LINK = re.compile(r'\[[^\]]*\]\(\s*(<[^>]*>|[^()\s]+(?:\([^()\s]*\)[^()\s]*)*)(?:\s+(?:"[^"]*"|\'[^\']*\'))?\s*\)')
+URL_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 
 
 class Report:
@@ -222,24 +229,63 @@ def check_submodule(root, rel, what, gitmodule_paths, report):
         report.error("{}：HEAD {} 不在 tag 上（submodule 要釘 tag）".format(rel, head))
 
 
-def readme_headings(root):
+def readme_lines(root):
+    """回傳 README.md 在 code fence 以外的行；沒有 README 時回傳 None。"""
     path = os.path.join(root, "README.md")
     if not os.path.isfile(path):
         return None
-    headings = set()
+    lines = []
     in_fence = False
     with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
-            line = line.rstrip("\n").lstrip("﻿")
+            line = line.rstrip("\n").lstrip("\ufeff")
             if FENCE.match(line):
                 in_fence = not in_fence
                 continue
-            if in_fence:
-                continue
-            m = HEADING.match(line)
-            if m:
-                headings.add(m.group(1))
-    return headings
+            if not in_fence:
+                lines.append(line)
+    return lines
+
+
+def readme_headings(lines):
+    return {m.group(1) for m in map(HEADING.match, lines) if m}
+
+
+def relative_link_targets(line):
+    """回傳一行裡相對連結的檔案路徑：去掉 <>、錨點與查詢字串，URL 解碼。
+
+    有 scheme（http:、mailto:）、以 / 開頭、只有錨點的連結不算。
+    """
+    targets = []
+    for raw in LINK.findall(line):
+        if raw.startswith("<"):
+            raw = raw[1:-1].strip()
+        if not raw or URL_SCHEME.match(raw) or raw.startswith(("/", "#")):
+            continue
+        target = urllib.parse.unquote(re.split(r"[#?]", raw, maxsplit=1)[0])
+        if target:
+            targets.append(target)
+    return targets
+
+
+def check_acceptance_pointer(root, lines, report):
+    """README 要有一行含「驗收文件」與相對連結，且連結目標存在（相對 README 所在目錄）。"""
+    broken = []
+    for line in lines:
+        if README_ACCEPTANCE_WORD not in line:
+            continue
+        for target in relative_link_targets(line):
+            if os.path.isfile(os.path.join(root, target)):
+                return
+            broken.append(target)
+    if broken:
+        for target in dict.fromkeys(broken):
+            report.error("README.md 的連結指到不存在的檔：{}".format(target))
+        return
+    report.missing(
+        "README.md 指到{}說明的一行".format(README_ACCEPTANCE_WORD),
+        "例：`{}`".format(README_ACCEPTANCE_EXAMPLE),
+    )
 
 
 def check(root):
@@ -266,14 +312,14 @@ def check(root):
             elif not exists(root, rel, kind):
                 report.missing(rel, what)
 
-    headings = readme_headings(root)
-    if headings is not None:
-        wanted = README_SECTIONS
-        if "acceptance-docs" in optional:
-            wanted += README_SECTIONS_ACCEPTANCE
-        for title in wanted:
+    lines = readme_lines(root)
+    if lines is not None:
+        headings = readme_headings(lines)
+        for title in README_SECTIONS:
             if title not in headings:
                 report.missing("README.md「{}」一節".format(title), "標題要有這一節")
+        if "acceptance-docs" in optional:
+            check_acceptance_pointer(root, lines, report)
 
     for rel, where in MISPLACED_DIRS:
         if os.path.isdir(os.path.join(root, rel)):

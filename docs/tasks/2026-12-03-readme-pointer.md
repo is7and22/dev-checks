@@ -43,3 +43,7 @@ authorized: 「照這個拆法」（2026-12-03，使用者對 dave-ba，回答�
 - 發現要改的不只這些，停下來回報 dave-ba
 
 ## 進度
+
+12:08 backend-readme-pointer：完成。`project-skeleton` 宣告 acceptance-docs 時改查 README 指標行：同一行含「驗收文件」與相對連結，且目標是存在的檔。連結先去錨點與查詢字串再 URL 解碼，相對 README 所在目錄解析；`http:`、`/` 開頭、純錨點、code fence 內不算，目標可含一層成對括號。舊寫法（只有標題沒連結）改紅並給範例行。版本 0.3.1，README 表格、說明與 `rev:` 範例同步。unittest 87 條綠，`pre-commit run --all-files` 綠。
+
+diff 審查：唯讀子代理。本項目沒有審查 skill（寫法照 ruff 與既有測試），所以沒載。必修 1 已修：README 範例 `rev:` 跟著升到 v0.3.1，照前兩次升版的做法。可修已修三項：連結指到目錄不算（單子寫的是「檔存在」），補了會紅的測試；`/` 開頭、純錨點補了會紅的測試；路徑含成對括號可以解析。不修：連結文字含 `]`、reference-style 連結、Windows 反斜線，這幾種一律擋下不放行，訊息附範例行，維持現狀。子代理確認，新測試換回舊碼跑有 12 條紅。

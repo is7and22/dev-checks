@@ -173,11 +173,11 @@ class OptionalTest(SkeletonTestCase):
             "缺：documents/acceptance/圖（",
             "缺：documents/acceptance/紀錄（",
             "缺：documents/acceptance/scripts/make-acceptance.sh（",
-            "缺：README.md「驗收文件」一節",
+            "缺：README.md 指到驗收文件說明的一行（例：`- 產驗收文件：[docs/驗收文件.md](docs/驗收文件.md)`）",
         )
 
     def test_optional_not_declared_is_not_checked(self):
-        # README 沒有「驗收文件」、沒有任何選配目錄，沒宣告就不查
+        # README 沒有指到驗收文件的行、沒有任何選配目錄，沒宣告就不查
         self.write("README.md", "# 項目\n\n## 目錄\n")
         self.assertPasses()
 
@@ -194,6 +194,100 @@ class ReadmeTest(SkeletonTestCase):
     def test_heading_level_does_not_matter(self):
         self.write("README.md", "# 項目\n\n### 目錄 ###\n")
         self.assertPasses()
+
+
+class AcceptancePointerTest(SkeletonTestCase):
+    """宣告 acceptance-docs 時 README 要有一行指到驗收文件說明。其餘選配路徑先補齊，只看 README。"""
+
+    MISSING = "缺：README.md 指到驗收文件說明的一行（例：`- 產驗收文件：[docs/驗收文件.md](docs/驗收文件.md)`）"
+
+    def setUp(self):
+        super().setUp()
+        self.write("project-skeleton.toml", 'optional = ["acceptance-docs"]\n')
+        self.mkdir("documents/acceptance/圖")
+        self.mkdir("documents/acceptance/紀錄")
+        self.write("documents/acceptance/scripts/make-acceptance.sh", "#!/bin/sh\n")
+        self.write("docs/驗收文件.md", "# 驗收文件\n")
+
+    def readme(self, body):
+        self.write("README.md", "# 項目\n\n## 目錄\n\n" + body)
+
+    def run_readme(self):
+        # submodule 不在本組測，只取 README 相關的輸出
+        code, out = run(self.root)
+        return [line for line in out.splitlines() if "README" in line]
+
+    def assertReadmePasses(self):
+        self.assertEqual(self.run_readme(), [])
+
+    def assertReadmeFails(self, *texts):
+        lines = self.run_readme()
+        self.assertTrue(lines, "README 應該被擋")
+        out = "\n".join(lines)
+        for text in texts:
+            self.assertIn(text, out)
+
+    def test_no_pointer_line(self):
+        self.readme("## 本機開發\n")
+        self.assertReadmeFails(self.MISSING)
+
+    def test_word_without_link(self):
+        self.readme("- 產驗收文件：見 docs/驗收文件.md\n")
+        self.assertReadmeFails(self.MISSING)
+
+    def test_link_target_missing(self):
+        self.readme("- 產驗收文件：[docs/沒有.md](docs/沒有.md)\n")
+        self.assertReadmeFails("README.md 的連結指到不存在的檔：docs/沒有.md")
+
+    def test_pointer_line_without_heading_passes(self):
+        self.readme("- 產驗收文件：[docs/驗收文件.md](docs/驗收文件.md)\n")
+        self.assertReadmePasses()
+
+    def test_old_heading_without_link_fails(self):
+        self.readme("## 驗收文件\n\n跑 documents/acceptance/scripts/make-acceptance.sh。\n")
+        self.assertReadmeFails(self.MISSING)
+
+    def test_url_encoded_target_and_anchor(self):
+        self.readme("- 驗收文件：[說明](docs/%E9%A9%97%E6%94%B6%E6%96%87%E4%BB%B6.md#產文件)\n")
+        self.assertReadmePasses()
+
+    def test_angle_brackets_and_title(self):
+        self.readme('- 驗收文件：[說明](<docs/驗收文件.md> "說明")\n')
+        self.assertReadmePasses()
+
+    def test_absolute_url_does_not_count(self):
+        self.readme("- 驗收文件：[說明](https://example.invalid/docs/驗收文件.md)\n")
+        self.assertReadmeFails(self.MISSING)
+
+    def test_link_on_another_line_does_not_count(self):
+        self.write("docs/acceptance.md", "# 產文件\n")
+        self.readme("- 產驗收文件見下一行\n- [說明](docs/acceptance.md)\n")
+        self.assertReadmeFails(self.MISSING)
+
+    def test_pointer_inside_code_fence_does_not_count(self):
+        self.readme("```md\n- 驗收文件：[說明](docs/驗收文件.md)\n```\n")
+        self.assertReadmeFails(self.MISSING)
+
+    def test_link_to_directory_does_not_count(self):
+        self.readme("- 驗收文件：[目錄](documents/acceptance/紀錄)\n")
+        self.assertReadmeFails("README.md 的連結指到不存在的檔：documents/acceptance/紀錄")
+
+    def test_root_absolute_path_does_not_count(self):
+        self.readme("- 驗收文件：[說明](/docs/驗收文件.md)\n")
+        self.assertReadmeFails(self.MISSING)
+
+    def test_anchor_only_does_not_count(self):
+        self.readme("- 驗收文件：[說明](#驗收文件)\n")
+        self.assertReadmeFails(self.MISSING)
+
+    def test_parentheses_in_target(self):
+        self.write("docs/驗收(1).md", "# 驗收文件\n")
+        self.readme("- 驗收文件：[說明](docs/驗收(1).md)\n")
+        self.assertReadmePasses()
+
+    def test_one_good_link_is_enough(self):
+        self.readme("- 驗收文件：[舊](docs/沒有.md)、[新](docs/驗收文件.md)\n")
+        self.assertReadmePasses()
 
 
 class MisplacedTest(SkeletonTestCase):
