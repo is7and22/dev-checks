@@ -170,11 +170,46 @@ class OptionalTest(SkeletonTestCase):
         self.write("README.md", "# 項目\n\n## 目錄\n")
         self.assertFailsWith(
             "缺：vendor/acceptance-docs（",
-            "缺：documents/acceptance/圖（",
-            "缺：documents/acceptance/紀錄（",
-            "缺：documents/acceptance/scripts/make-acceptance.sh（",
-            "缺：README.md 指到驗收文件說明的一行（例：`- 產驗收文件：[docs/驗收文件.md](docs/驗收文件.md)`）",
+            "缺：docs/驗收文件/README.md（",
+            "缺：docs/驗收文件/圖（",
+            "缺：docs/驗收文件/紀錄（",
+            "缺：scripts/acceptance/make-acceptance.sh（",
+            "缺：README.md 指到驗收文件說明的一行（例：`- 產驗收文件：[docs/驗收文件/README.md](docs/驗收文件/README.md)`）",
         )
+
+    def test_acceptance_old_paths_fail(self):
+        # 舊路徑齊全、新路徑沒有：新路徑每條都缺，documents/ 另算放錯
+        self.write("project-skeleton.toml", 'optional = ["acceptance-docs"]\n')
+        self.mkdir("documents/acceptance/圖")
+        self.mkdir("documents/acceptance/紀錄")
+        self.write("documents/acceptance/scripts/make-acceptance.sh", "#!/bin/sh\n")
+        self.write("documents/acceptance/README.md", "# 驗收文件\n")
+        self.write("README.md", "# 項目\n\n## 目錄\n\n- 產驗收文件：[說明](documents/acceptance/README.md)\n")
+        self.assertFailsWith(
+            "缺：docs/驗收文件/README.md（",
+            "缺：docs/驗收文件/圖（",
+            "缺：docs/驗收文件/紀錄（",
+            "缺：scripts/acceptance/make-acceptance.sh（",
+            "放錯：documents/ → docs/",
+        )
+
+    def test_acceptance_new_paths_pass(self):
+        self.write("project-skeleton.toml", 'optional = ["acceptance-docs"]\n')
+        self.write("docs/驗收文件/README.md", "# 驗收文件\n")
+        self.mkdir("docs/驗收文件/圖")
+        self.mkdir("docs/驗收文件/紀錄")
+        self.write("scripts/acceptance/make-acceptance.sh", "#!/bin/sh\n")
+        self.write("README.md", "# 項目\n\n## 目錄\n\n- 產驗收文件：[docs/驗收文件/README.md](docs/驗收文件/README.md)\n")
+        upstream = os.path.join(self.tmp, "acceptance-docs")
+        os.makedirs(upstream)
+        git(upstream, "init", "-q")
+        with open(os.path.join(upstream, "a.txt"), "w") as f:
+            f.write("a\n")
+        git(upstream, "add", "-A")
+        git(upstream, "commit", "-q", "-m", "a")
+        git(upstream, "tag", "v0.1.0")
+        git(self.root, "submodule", "add", "-q", upstream, "vendor/acceptance-docs")
+        self.assertPasses()
 
     def test_optional_not_declared_is_not_checked(self):
         # README 沒有指到驗收文件的行、沒有任何選配目錄，沒宣告就不查
@@ -199,14 +234,15 @@ class ReadmeTest(SkeletonTestCase):
 class AcceptancePointerTest(SkeletonTestCase):
     """宣告 acceptance-docs 時 README 要有一行指到驗收文件說明。其餘選配路徑先補齊，只看 README。"""
 
-    MISSING = "缺：README.md 指到驗收文件說明的一行（例：`- 產驗收文件：[docs/驗收文件.md](docs/驗收文件.md)`）"
+    MISSING = "缺：README.md 指到驗收文件說明的一行（例：`- 產驗收文件：[docs/驗收文件/README.md](docs/驗收文件/README.md)`）"
 
     def setUp(self):
         super().setUp()
         self.write("project-skeleton.toml", 'optional = ["acceptance-docs"]\n')
-        self.mkdir("documents/acceptance/圖")
-        self.mkdir("documents/acceptance/紀錄")
-        self.write("documents/acceptance/scripts/make-acceptance.sh", "#!/bin/sh\n")
+        self.write("docs/驗收文件/README.md", "# 驗收文件\n")
+        self.mkdir("docs/驗收文件/圖")
+        self.mkdir("docs/驗收文件/紀錄")
+        self.write("scripts/acceptance/make-acceptance.sh", "#!/bin/sh\n")
         self.write("docs/驗收文件.md", "# 驗收文件\n")
 
     def readme(self, body):
@@ -240,11 +276,11 @@ class AcceptancePointerTest(SkeletonTestCase):
         self.assertReadmeFails("README.md 的連結指到不存在的檔：docs/沒有.md")
 
     def test_pointer_line_without_heading_passes(self):
-        self.readme("- 產驗收文件：[docs/驗收文件.md](docs/驗收文件.md)\n")
+        self.readme("- 產驗收文件：[docs/驗收文件/README.md](docs/驗收文件/README.md)\n")
         self.assertReadmePasses()
 
     def test_old_heading_without_link_fails(self):
-        self.readme("## 驗收文件\n\n跑 documents/acceptance/scripts/make-acceptance.sh。\n")
+        self.readme("## 驗收文件\n\n跑 scripts/acceptance/make-acceptance.sh。\n")
         self.assertReadmeFails(self.MISSING)
 
     def test_url_encoded_target_and_anchor(self):
@@ -269,8 +305,8 @@ class AcceptancePointerTest(SkeletonTestCase):
         self.assertReadmeFails(self.MISSING)
 
     def test_link_to_directory_does_not_count(self):
-        self.readme("- 驗收文件：[目錄](documents/acceptance/紀錄)\n")
-        self.assertReadmeFails("README.md 的連結指到不存在的檔：documents/acceptance/紀錄")
+        self.readme("- 驗收文件：[目錄](docs/驗收文件/紀錄)\n")
+        self.assertReadmeFails("README.md 的連結指到不存在的檔：docs/驗收文件/紀錄")
 
     def test_root_absolute_path_does_not_count(self):
         self.readme("- 驗收文件：[說明](/docs/驗收文件.md)\n")
@@ -297,6 +333,7 @@ class MisplacedTest(SkeletonTestCase):
             ("automated-tests", "放錯：automated-tests/ → e2e/"),
             ("doc", "放錯：doc/ → docs/"),
             ("docs/decisions", "放錯：docs/decisions/ → docs/adr/"),
+            ("documents", "放錯：documents/ → docs/（驗收文件放 docs/驗收文件/）"),
         )
         for rel, text in cases:
             with self.subTest(rel=rel):

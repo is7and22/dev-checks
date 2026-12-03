@@ -44,3 +44,11 @@ authorized: 「照建議」（2026-12-03，使用者對 dave-ba，回答「同�
 - 發現要改的不只這些，停下來回報 dave-ba
 
 ## 進度
+
+13:20 backend-acceptance-under-docs：完成。
+- `checks/project_skeleton.py`：acceptance-docs 改查 `docs/驗收文件/README.md`、`docs/驗收文件/圖/`、`docs/驗收文件/紀錄/`、`scripts/acceptance/make-acceptance.sh`；放錯地方加 `documents/` → `docs/`，不看宣告
+- README 選配表、放錯表、指標行範例（`docs/驗收文件/README.md`）、`rev: v0.3.2` 同步；pyproject 0.3.2
+- 測試：新增舊路徑齊全、新路徑沒有的假項目（四條缺加 `documents/` 放錯）與新路徑齊全的假項目（含釘 tag 的 submodule，結束碼 0）；`documents` 加進放錯逐條測；指標測試的固定路徑改新路徑
+- 紅：新測試套在改前的程式上，12 條失敗；綠：`python3 -m unittest` 89 個通過，`pre-commit run --all-files` 通過
+
+diff 審查：唯讀子代理；項目沒有指定的審查 skill（收尾規則寫技術 skill 無），照 ruff 風格與既有測試審，本機沒裝 ruff 未跑。必修 0。可修 2 條都已修：新路徑綠的測試改成建 submodule 後驗結束碼 0；README 放錯表 `documents/` 那列刪掉多餘的「不論宣告什麼都查」。不修：指標行測試仍連 `docs/驗收文件.md`（指標行規則不變，只測連結解析）。

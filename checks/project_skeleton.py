@@ -55,16 +55,17 @@ OPTIONAL = {
     ),
     "acceptance-docs": (
         (ACCEPTANCE_DOCS, "submodule", "驗收文件共用 repo，釘 tag"),
-        ("documents/acceptance/圖", "dir", "驗收文件用的圖"),
-        ("documents/acceptance/紀錄", "dir", "驗收紀錄"),
-        ("documents/acceptance/scripts/make-acceptance.sh", "file", "產生驗收文件"),
+        ("docs/驗收文件/README.md", "file", "驗收文件說明"),
+        ("docs/驗收文件/圖", "dir", "驗收文件用的圖"),
+        ("docs/驗收文件/紀錄", "dir", "驗收紀錄"),
+        ("scripts/acceptance/make-acceptance.sh", "file", "產生驗收文件"),
     ),
 }
 
 README_SECTIONS = ("目錄",)
 # 宣告 acceptance-docs 時，README 要有一行同時含這個字樣與一個相對連結，連結目標存在
 README_ACCEPTANCE_WORD = "驗收文件"
-README_ACCEPTANCE_EXAMPLE = "- 產驗收文件：[docs/驗收文件.md](docs/驗收文件.md)"
+README_ACCEPTANCE_EXAMPLE = "- 產驗收文件：[docs/驗收文件/README.md](docs/驗收文件/README.md)"
 
 # (路徑, 種類, 應該放哪)
 MISPLACED_DIRS = (
@@ -72,6 +73,7 @@ MISPLACED_DIRS = (
     ("automated-tests", "e2e/（劇本測試）"),
     ("doc", "docs/"),
     ("docs/decisions", "docs/adr/（決定紀錄）"),
+    ("documents", "docs/（驗收文件放 docs/驗收文件/）"),
 )
 DOCKER_COMPOSE = re.compile(r"^docker-compose.*\.ya?ml$")
 
