@@ -99,6 +99,10 @@ USE_CASES = (
 EXPECTED = """\
 <!-- story-map-diagram：自動產生，不要手改。更新：STORY_MAP_DIAGRAM_WRITE=1 pre-commit run story-map-diagram --all-files -->
 ```mermaid
+---
+config:
+  layout: tidy-tree
+---
 mindmap
   root(("示範後台"))
     m1["帳號"]
@@ -239,6 +243,14 @@ class StoryMapDiagramTest(unittest.TestCase):
 
     def test_quote_escapes_double_quote(self):
         self.assertEqual(story_map_diagram.quote('a "b" (c): d'), '["a #quot;b#quot; (c): d"]')
+
+    def test_block_without_tidy_tree_layout_fails(self):
+        # 版面設定少了也算過期：放射狀版面看不出順序
+        run(self.root, "--write")
+        self.write("docs/product/story-map.md", self.read().replace("---\nconfig:\n  layout: tidy-tree\n---\n", ""))
+        code, out = run(self.root)
+        self.assertEqual(code, 1, out)
+        self.assertIn("layout: tidy-tree", out)
 
     def test_quote_empty_and_backtick(self):
         self.assertEqual(story_map_diagram.quote(""), '["（空）"]')

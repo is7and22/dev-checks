@@ -97,3 +97,9 @@ diff 審查：開了唯讀子代理，只給單子路徑與 `origin/main..HEAD`�
 - 不修：Examples 層 tag 繼承的場景數測試不另補，`feature_scenarios` 是重用的，project-skeleton 已經測過；use case 檔找不到時退回功能欄，因為對不到的編號已由 project-skeleton 擋；`find_block` 不略過 code fence
 - 給協調參考：faninsights 的 AC-F04 版本欄寫「未經版本線，…」，圖上顯示「未經版本線」，跟它版本對照表把 AC-F04 放在第二版不一致。這是 faninsights 的資料問題，這張單不改
 - Mermaid 語法：審查子代理依 mindmap.jison 判斷 `id["…"]`、`root(("…"))` 與 `#quot;` 都支援，但沒有實際轉圖，驗收 3 仍未完成，原因見上
+
+14:56 backend-dc-story-map-diagram：圖區塊加上 Mermaid frontmatter `layout: tidy-tree`（協調指示），139 個測試綠
+
+- 驗收 3：協調在使用者放行 npx 後代跑。用 49a7a1a 對 faninsights 副本的產出，`mise x node@24.22.3 -- npx -y @mermaid-js/mermaid-cli` 轉圖成功，六個節點、括號與場景數（4、11、6、13、54）都正常顯示
+- 版面：預設的放射狀版面會把 UC01–04 散在四周。改成在 `mindmap` 前加 `---`／`config:`／`  layout: tidy-tree`／`---`，協調實測轉圖後由上到下依序是 UC01→UC04。補了測試：少了這段 frontmatter 的區塊算過期，會紅。README 也補了一句
+- faninsights 副本重跑 `--write` 後，check 綠

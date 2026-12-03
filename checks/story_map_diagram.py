@@ -35,6 +35,8 @@ H1 = re.compile(r"^ {0,3}#\s+(.*?)\s*#*\s*$")
 VERSION_SPLIT = re.compile(r"[，,（(；;、：:\s]")
 TITLE_SPLIT = re.compile(r"[：:]")
 INDENT = "  "
+# 預設放射狀版面把同一模組的節點散在四周，看不出順序；tidy-tree 由上到下照順序排
+FRONTMATTER = ("---", "config:", "  layout: tidy-tree", "---")
 BOM = "\ufeff"
 
 
@@ -180,7 +182,7 @@ def quote(text):
 
 
 def render(title, tree):
-    lines = ["```mermaid", "mindmap", INDENT + "root(({}))".format(quote(title)[1:-1])]
+    lines = ["```mermaid"] + list(FRONTMATTER) + ["mindmap", INDENT + "root(({}))".format(quote(title)[1:-1])]
     n = 0
     for i, (module, texts) in enumerate(tree, 1):
         lines.append(INDENT * 2 + "m{}{}".format(i, quote(module)))
