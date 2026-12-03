@@ -252,6 +252,26 @@ class SubmoduleTest(SkeletonTestCase):
         self.add_submodule()
         self.assertPasses()
 
+    def test_on_tag_with_parent_git_dir_in_env(self):
+        # linked worktree 裡 commit 時 hook 的環境有 GIT_DIR、GIT_INDEX_FILE 指向上層項目
+        self.add_submodule()
+        git(self.root, "commit", "-q", "-m", "parent")
+        env = {
+            "GIT_DIR": os.path.join(self.root, ".git"),
+            "GIT_INDEX_FILE": os.path.join(self.root, ".git", "index"),
+            "GIT_WORK_TREE": self.root,
+        }
+        old = {k: os.environ.get(k) for k in env}
+        os.environ.update(env)
+        try:
+            self.assertPasses()
+        finally:
+            for k, v in old.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
     def test_checked_out_off_tag_fails(self):
         self.add_submodule()
         sub = os.path.join(self.root, "vendor/infra-kit")
@@ -288,10 +308,11 @@ class GitmodulesParseTest(unittest.TestCase):
                     '[submodule "a"]\n\tpath = vendor/a\n'
                     '[submodule "b"]\n    path=vendor/b/\n'
                     '[submodule "c"]\n  path = "vendor/c d"\n'
+                    '[Submodule "d"]\n\tpath = vendor/d ; 行尾註解\n'
                 )
             self.assertEqual(
                 project_skeleton.parse_gitmodules(root),
-                {"a": "vendor/a", "b": "vendor/b", "c": "vendor/c d"},
+                {"a": "vendor/a", "b": "vendor/b", "c": "vendor/c d", "d": "vendor/d"},
             )
 
 

@@ -75,7 +75,7 @@ DOCKER_COMPOSE = re.compile(r"^docker-compose.*\.ya?ml$")
 HEADING = re.compile(r"^ {0,3}#{1,6}\s+(.*?)\s*#*\s*$")
 FENCE = re.compile(r"^ {0,3}(```|~~~)")
 # .gitmodules 是 git config 格式：section 行與 key = value，行首可能有 tab 或空白
-SECTION = re.compile(r'^\s*\[\s*submodule\s+"(.*)"\s*\]\s*$')
+SECTION = re.compile(r'^\s*\[\s*submodule\s+"(.*)"\s*\]\s*$', re.IGNORECASE)
 KEY_VALUE = re.compile(r"^\s*([A-Za-z][A-Za-z0-9-]*)\s*=\s*(.*?)\s*$")
 
 
@@ -165,15 +165,34 @@ def parse_gitmodules(root):
             m = KEY_VALUE.match(line)
             if m and name is not None and m.group(1).lower() == "path":
                 value = m.group(2)
-                if len(value) >= 2 and value[0] == value[-1] == '"':
-                    value = value[1:-1]
+                if value.startswith('"'):
+                    end = value.find('"', 1)
+                    value = value[1:end] if end > 0 else value[1:]
+                else:
+                    # 沒加引號時 ; 與 # 起是行尾註解
+                    value = re.split(r"[;#]", value, maxsplit=1)[0].strip()
                 result[name] = value.rstrip("/")
     return result
 
 
-def git(root, *args):
+# 定位 repo 的變數。在 linked worktree 裡 commit 時 git 會給 hook 設 GIT_DIR 等，
+# 進 submodule 查時不拿掉，查到的會是上層項目
+REPO_ENV = (
+    "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_PREFIX",
+)
+
+
+def git(root, *args, own_repo=False):
+    """own_repo=True：在 root 自己的 repo 查（submodule），不繼承上層的 repo 定位變數。
+
+    根目錄的查詢照舊繼承：partial commit 時 GIT_INDEX_FILE 指向暫存 index 才對。
+    """
+    env = None
+    if own_repo:
+        env = {k: v for k, v in os.environ.items() if k not in REPO_ENV}
     return subprocess.run(
-        ["git", *args], cwd=root, capture_output=True, text=True,
+        ["git", *args], cwd=root, capture_output=True, text=True, env=env,
     )
 
 
@@ -195,11 +214,11 @@ def check_submodule(root, rel, what, gitmodule_paths, report):
     if not os.path.exists(os.path.join(sub, ".git")):
         report.note("{}：未 checkout，tag 沒查".format(rel))
         return
-    r = git(sub, "tag", "--points-at", "HEAD")
+    r = git(sub, "tag", "--points-at", "HEAD", own_repo=True)
     if r.returncode != 0:
         report.error("{}：讀不到 submodule 的 tag：{}".format(rel, r.stderr.strip()))
     elif not r.stdout.strip():
-        head = git(sub, "rev-parse", "--short", "HEAD").stdout.strip()
+        head = git(sub, "rev-parse", "--short", "HEAD", own_repo=True).stdout.strip()
         report.error("{}：HEAD {} 不在 tag 上（submodule 要釘 tag）".format(rel, head))
 
 

@@ -79,3 +79,26 @@
 - 發現要改的不只這些，停下來回報 dave-ba
 
 ## 進度
+
+11:55 backend-skeleton-hook：完成，待併 main。
+
+- 宣告檔：項目根目錄 `project-skeleton.toml`，`optional = [...]`，可選 `contracts`、`design`、`deploy`、`acceptance-docs`；用標準函式庫 `tomllib` 讀，所以 pre-commit 的 Python 要 3.11 以上（README 寫明）。選配名拼錯也擋
+- 版本：`pyproject.toml` 與 README 範例改成 0.3.0，tag 沒打
+- 驗收 1：`tests/test_project_skeleton.py` 每條規則各有會紅的案例；另把每條規則逐一拿掉（20 處）跑測試，全部轉紅
+- 驗收 2：submodule 沒 checkout 時過，印「未 checkout，tag 沒查」；checkout 在 tag 上過；不在 tag 上紅
+- 驗收 3：faninsights da34afb 的 clone 加上 `optional = ["design", "contracts", "deploy", "acceptance-docs"]`。submodule 沒 checkout 時輸出：
+
+  ```
+  vendor/infra-kit：未 checkout，tag 沒查
+  vendor/acceptance-docs：未 checkout，tag 沒查
+  缺：README.md「目錄」一節（標題要有這一節）
+  ```
+
+  submodule 從本機 checkout（v0.4.0、v0.1.0）後只剩「缺：README.md「目錄」一節」。沒加宣告檔時另多一行「缺：project-skeleton.toml」並附範例
+- 驗收 4：`python -m unittest discover -s tests -t .` 72 個全綠（含 try-repo，pre-commit 4.7.0 有跑沒略過）；`pre-commit run --all-files` 綠；新增 `test_project_skeleton_try_repo_red_then_green` 走 `try-repo`
+
+diff 審查：唯讀子代理。本 repo 沒有指定審查 skill（收尾規則寫「技術 skill：無」），所以沒載 skill，改對照既有檢查與測試的寫法。
+
+- 必修 1，已修：在 linked worktree 裡 commit 時，git 給 hook 設了 `GIT_DIR`，進 submodule 查 tag 會查到上層項目的 HEAD，submodule 明明在 tag 上也判紅。子代理用真的 pre-commit 重現過。修法是進 submodule 查詢時拿掉 repo 定位變數，根目錄的 `ls-files` 照舊繼承（partial commit 的暫存 index）。補了帶 `GIT_DIR` 的測試，拿掉修法會紅；重跑重現腳本已不紅
+- 可修，已修：`.gitmodules` 的 section 名不分大小寫、沒加引號時去掉行尾 `;`／`#` 註解；README 補「pre-commit 只在失敗時顯示輸出，要看 tag 沒查那行用 `pre-commit run -v`」與 Python 3.11 的要求
+- 不修：選配名拼錯就擋（這是檢查宣告檔格式，不是新骨架規則，靜靜通過更糟）；`docker-compose*` 只查根目錄，README 寫明；放錯地方看檔案樹，未追蹤的 `tests/e2e/` 也會紅，hook 只在項目登記後才跑

@@ -14,7 +14,7 @@
 
 ### project-skeleton
 
-項目根目錄要有 `project-skeleton.toml`，宣告選了哪些選配。沒有選配也要有這個檔並寫 `optional = []`，沒有這個檔就失敗。用 TOML 是因為標準函式庫 `tomllib` 讀得了（Python 3.11 起）。
+項目根目錄要有 `project-skeleton.toml`，宣告選了哪些選配。沒有選配也要有這個檔並寫 `optional = []`，沒有這個檔就失敗。用 TOML 是因為標準函式庫 `tomllib` 讀得了，所以 pre-commit 用的 Python 要 3.11 以上。
 
 ```toml
 # project-skeleton.toml
@@ -33,7 +33,7 @@ optional = ["contracts", "deploy"]
 | `deploy` | submodule `vendor/infra-kit`（釘 tag）、`deploy/ansible/inventory/`、`deploy/ansible/vars/project.yaml` |
 | `acceptance-docs` | submodule `vendor/acceptance-docs`（釘 tag）、`documents/acceptance/圖/`、`documents/acceptance/紀錄/`、`documents/acceptance/scripts/make-acceptance.sh`；README 要有「驗收文件」一節 |
 
-submodule 釘 tag：`.gitmodules` 有登記、git index 裡是 gitlink；有 checkout 時另查 HEAD 正好在一個 tag 上。沒有 checkout 時（CI 不拉 private submodule）印「未 checkout，tag 沒查」，不算失敗。
+submodule 釘 tag：`.gitmodules` 有登記、git index 裡是 gitlink；有 checkout 時另查 HEAD 正好在一個 tag 上。沒有 checkout 時（CI 不拉 private submodule）印「未 checkout，tag 沒查」，不算失敗。pre-commit 只在失敗時顯示輸出，要看到這行用 `pre-commit run -v`。
 
 放錯地方：
 
