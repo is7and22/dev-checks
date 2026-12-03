@@ -189,5 +189,31 @@ class PreCommitFrameworkTest(unittest.TestCase):
         self.assertIn("放錯：tests/e2e/ → e2e/", out)
 
 
+    def test_story_map_diagram_red_then_write_via_env_then_green(self):
+        # 更新指令靠環境變數切成寫入：驗它真的穿過 pre-commit 框架到 hook
+        self.write(
+            "docs/product/story-map.md",
+            "# 示範：故事地圖\n\n範圍。\n\n"
+            "| 編號 | 模組 | 功能 | 版本 | 對應 use case |\n|---|---|---|---|---|\n"
+            "| A-F01 | 帳號 | 登入 | 第一版 | A-UC01 |\n",
+        )
+        self.write("docs/product/use-cases/A-UC01-登入.md", "# uc\n")
+        self.write("a.feature", "@A-UC01\nFeature: 登入\n  Scenario: 成功\n    Given x\n")
+        code, out = self.pre_commit("try-repo", self.snapshot, "story-map-diagram", "--all-files")
+        self.assertNotEqual(code, 0, out)
+        self.assertIn("沒有圖區塊", out)
+
+        env = dict(GIT_ENV, STORY_MAP_DIAGRAM_WRITE="1")
+        r = subprocess.run(
+            [PRE_COMMIT, "try-repo", self.snapshot, "story-map-diagram", "--all-files"],
+            cwd=self.repo, env=env, capture_output=True, text=True,
+        )
+        with open(os.path.join(self.repo, "docs/product/story-map.md"), encoding="utf-8") as f:
+            self.assertIn("A-UC01 登入（第一版，1 個場景）", f.read(), r.stdout + r.stderr)
+
+        git(self.repo, "add", "-A")
+        code, out = self.pre_commit("try-repo", self.snapshot, "story-map-diagram", "--all-files")
+        self.assertEqual(code, 0, out)
+
 if __name__ == "__main__":
     unittest.main()

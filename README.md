@@ -11,6 +11,7 @@
 | `ticket-format` | `docs/tasks/` 裡的派工單缺必要的行：「實際路徑：」「寫入端：」「驗收分派：」。檔名日期 2026-11-23 起（或檔名沒有日期）的單另要「最容易漏」一段或一行、「手冊：」，以及「範圍：」行含 backend／後端且內文含 OpenAPI、回傳或新欄位時的「舊版 app 相容：」 | 有 |
 | `forbidden-text` | repo 裡出現不該出現的字串，例如另一個 repo 的路徑或內部連結語法。字串由引用的項目用 `args` 給 | 有 |
 | `project-skeleton` | 項目骨架缺了或放錯地方。必要的檔與目錄、宣告了的選配、README 的「目錄」標題與驗收文件指標行、submodule 釘 tag、資料夾名只用英文、feature 檔的 use case 標記；細節見下一節 | 有 |
+| `story-map-diagram` | `docs/product/story-map.md` 裡的範圍導圖（Mermaid mindmap）跟功能表、use case 檔、feature 檔算出來的不同，或沒有導圖；細節見下面 | 有 |
 
 ### project-skeleton
 
@@ -74,6 +75,47 @@ README 查兩件事。一是「目錄」標題在不在。二是宣告了 `accep
 
 連結相對 README 所在目錄解析，先去掉 `#` 之後的錨點與 `?` 之後的查詢字串，再做 URL 解碼（中文檔名寫成 `%E9%A9%97...` 也查得到）。`http:` 這類網址、`/` 開頭的路徑、只有錨點的連結、code fence 裡的行不算。路徑含括號時只認一層成對括號，更複雜的用 `<>` 包起來。只有「驗收文件」標題、內文沒有連結的舊寫法會被擋。這支 hook 只在項目的 `.pre-commit-config.yaml` 寫了 `- id: project-skeleton` 才跑。
 
+### story-map-diagram
+
+故事地圖的功能表是系統範圍的唯一來源。這支 hook 從它算出一張 Mermaid `mindmap`，放在 story-map.md 裡給項目其他人看，也拿去當交付規格書的一部分。圖只由程式產生，手改會被擋。
+
+讀三樣東西：
+
+- `docs/product/story-map.md`：H1 標題，以及第一張表頭同時含「編號」「模組」「功能」「版本」「對應 use case」的表。每列取模組、功能、版本，與「對應 use case」欄裡所有 `<大寫字母>-UC<數字>` 形式的編號；寫「未展開」的列沒有編號
+- `docs/product/use-cases/`：檔名 `<編號>-<名稱>.md` 的名稱部分當節點名稱；找不到檔就用功能欄
+- `git ls-files '*.feature'` 的每個場景：tag 的算法跟 project-skeleton 一樣（Feature、Rule、場景自己的，Scenario Outline 另加 Examples 的）。場景數是 tag 含該編號的場景個數，場景大綱算一個；沒追蹤的 feature 檔不算
+
+產生的樹：
+
+- 根：H1 標題冒號前的部分（`faninsights 後台：全貌與故事地圖` → `faninsights 後台`）
+- 第二層：模組，照表中第一次出現的順序
+- 第三層：有 use case 的寫「<編號> <名稱>（<版本>，<N> 個場景）」，依編號排序，前綴相同時比數字（UC09 在 UC10 前）；沒有 use case 的寫「<功能>（<版本>，未展開）」，排在該模組最後，照表的順序
+- 版本只取版本欄第一個詞，遇到逗號、括號、分號、頓號、冒號或空白就切：「第二版，2026-12-01 提前做」→「第二版」
+- 節點文字一律包成 `["…"]`，括號、冒號照常顯示；文字裡的 `"` 轉成 `#quot;`
+
+圖寫在標記區塊裡。第一次寫入時區塊放在 H1 之後第一段之後，之後原地更新：
+
+````md
+<!-- story-map-diagram：自動產生，不要手改。更新：STORY_MAP_DIAGRAM_WRITE=1 pre-commit run story-map-diagram -->
+```mermaid
+mindmap
+  root(("faninsights 後台"))
+    m1["帳號"]
+      n1["AC-UC01 登入後台（第一版，4 個場景）"]
+      n2["接續過去的對話（第二版，未展開）"]
+```
+<!-- /story-map-diagram -->
+````
+
+預設只比對：算出來的跟區塊不同、或沒有區塊，就失敗並印出更新指令與算出來的內容。更新：
+
+```sh
+STORY_MAP_DIAGRAM_WRITE=1 pre-commit run story-map-diagram
+git add docs/product/story-map.md
+```
+
+環境變數 `STORY_MAP_DIAGRAM_WRITE=1` 或參數 `--write` 才寫檔。改了功能表、use case 檔名或 feature 檔的 tag 與場景，圖就會過期，commit 時被擋。沒有 `docs/product/story-map.md` 的項目直接通過；有 story-map.md 但找不到功能表、沒有 H1，或區塊沒有結尾標記，都算失敗。
+
 每支檢查都附會紅的測試：放一份違規的檔，確認檢查擋下並說出缺什麼。
 
 ## 項目怎麼接
@@ -82,12 +124,13 @@ README 查兩件事。一是「目錄」標題在不在。二是宣告了 `accep
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/is7and22/dev-checks
-    rev: v0.3.4          # 用 tag，pre-commit autoupdate 升級
+    rev: v0.4.0          # 用 tag，pre-commit autoupdate 升級
     hooks:
       - id: ticket-format
       - id: forbidden-text
         args: [--pattern, "某個不該出現的字串"]
       - id: project-skeleton
+      - id: story-map-diagram
 ```
 
 ```sh
