@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 from checks import project_skeleton
 
@@ -47,6 +48,12 @@ def run(root):
 
 class SkeletonTestCase(unittest.TestCase):
     def setUp(self):
+        # 在 git hook 裡跑測試時環境帶著上層 repo 的 GIT_DIR 等，被測程式會讀到上層的 index
+        patcher = mock.patch.dict(os.environ)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        for k in project_skeleton.REPO_ENV:
+            os.environ.pop(k, None)
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = self._tmp.name
         self.root = os.path.join(self.tmp, "proj")

@@ -44,3 +44,7 @@ authorized: 「資料夾用英文.檔名可以中文」（2026-12-03，使用者
 - 發現要改的不只這些，停下來回報 dave-ba
 
 ## 進度
+
+- 13:33 backend-dc-ascii-dirs：v0.3.3 做完。驗收文件路徑改查 `docs/acceptance/README.md`、`figures/`、`records/`；新規則用 `git ls-files -z` 讀 git 追蹤的路徑，資料夾名有非 ASCII 字元就印「資料夾名要用英文：<資料夾>（檔名可以中文）」，每個資料夾印一次，巢狀的每層各報一次（`文件`、`文件/子`）；不是 git repo 時只印提示、不算失敗。README 與 pyproject 改 0.3.3。`git()` 加 `encoding="utf-8"`，否則 `-z` 讀出的 UTF-8 路徑在非 UTF-8 locale 會解錯
+- 驗收：`docs/開發/x.md`、`docs/acceptance/圖/a.png`、只有 `.gitkeep` 的中文資料夾紅；`docs/dev/本機開發.md`、`docs/tasks/2026-12-03-中文主題.md` 綠；缺新路徑三條各紅；submodule 內容不展開。拿掉 `-z` 時 7 條轉紅。`python -m unittest discover` 99 條綠，`pre-commit run --all-files` 綠
+- diff 審查：唯讀子代理。本 repo 沒有指定審查 skill，照單子與既有測試審。必修 0。可修 1（測試在 git hook 環境下跑時，被測程式讀到上層 repo 的 index）已修：`SkeletonTestCase.setUp` 把 `GIT_DIR` 等變數拿掉。可修 2（路徑含換行時訊息斷行）與可修 3（補 partial commit 的單元測試）不修：換行路徑很少見，partial commit 子代理已用真的 hook 實測過。ruff 本機沒裝，沒跑 lint
