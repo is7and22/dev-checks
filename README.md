@@ -27,7 +27,7 @@ optional = ["contracts", "deploy"]
 
 每個項目都要有：`README.md`（含「目錄」一節）、`CLAUDE.md`、`.claude/skills/`、`mise.toml`、`.env.example`、`.gitignore`、`.pre-commit-config.yaml`、`compose.yaml` 或 `compose.yml`、`scripts/check_all.sh`、`docs/tasks/`、`docs/adr/`，以及 CI：`.github/workflows/` 與 `bitbucket-pipelines.yml` 恰好一個。
 
-compose 自建服務的 `OTEL_SERVICE_NAME`：不論宣告什麼都查。根目錄的 compose 主檔裡有 `build:` 的服務，`environment` 要有 `OTEL_SERVICE_NAME` 且有值，否則印「缺 OTEL_SERVICE_NAME：<檔> 的服務 <服務名>（…）」與補法：Python 用 `opentelemetry-instrument` 包住啟動指令，Node 用 `NODE_OPTIONS` 載 `@opentelemetry/auto-instrumentations-node`。漏一個服務，trace 就在那裡斷成兩條，不會有錯誤訊息。`environment` 的 mapping 與 `KEY=value` 清單都認，`<<: *anchor` 合併進來的也算；只寫鍵不給值（從 shell 帶進來）不算。只讀主檔，`compose.dev.yml` 這類疊加檔裡補的不算；沒有 `build:` 的第三方映像（資料庫、Collector）不查。
+compose 自建服務的 `OTEL_SERVICE_NAME`：不論宣告什麼都查。根目錄的 compose 主檔裡有 `build:` 的服務，`environment` 要有 `OTEL_SERVICE_NAME` 且有值，否則印「缺 OTEL_SERVICE_NAME：<檔> 的服務 <服務名>（…）」與補法：Python 用 `opentelemetry-instrument` 包住啟動指令，Node 用 `NODE_OPTIONS` 載 `@opentelemetry/auto-instrumentations-node`。漏一個服務，trace 就在那裡斷成兩條，不會有錯誤訊息。`environment` 的 mapping 與 `KEY=value` 清單都認，`<<: *anchor` 合併進來的也算；只寫鍵不給值（從 shell 帶進來）不算。只讀主檔，`compose.dev.yml` 這類疊加檔裡補的不算；沒有 `build:` 的第三方映像（資料庫、Collector）不查。`extends:` 不展開：從別的服務繼承來的 `environment` 不算，靠 `extends` 繼承 `build:` 的服務不查。
 
 宣告了選配才查：
 

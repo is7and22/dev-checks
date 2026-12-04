@@ -441,29 +441,29 @@ def check_use_case_tags(root, report):
 
 
 def environment_keys(env):
-    """回傳 environment 裡有值的鍵。mapping 與 KEY=value 清單兩種寫法都認。
+    """回傳 (有值的鍵, 只寫鍵沒給值的鍵)。mapping 與 KEY=value 清單兩種寫法都認。
 
-    沒給值（`KEY:` 或清單裡只寫 `KEY`）是從啟動的 shell 帶進來，部署時不一定有，不算。
+    沒給值（`KEY:`、清單裡只寫 `KEY` 或 `KEY=`）是從啟動的 shell 帶進來，部署時不一定有，不算。
     `<<: *anchor` 由 yaml.safe_load 展開，帶進來的鍵算。
     """
-    keys = set()
+    keys, empty = set(), set()
     if isinstance(env, dict):
         for k, v in env.items():
-            if v is not None and str(v) != "":
-                keys.add(str(k))
+            (keys if v is not None and str(v) != "" else empty).add(str(k))
     elif isinstance(env, list):
         for item in env:
-            if isinstance(item, str) and "=" in item:
-                k, v = item.split("=", 1)
-                if v != "":
-                    keys.add(k.strip())
-    return keys
+            if not isinstance(item, str):
+                continue
+            k, sep, v = item.partition("=")
+            (keys if sep and v != "" else empty).add(k)
+    return keys, empty
 
 
 def check_otel_service_name(root, report):
     """主 compose 檔裡有 build: 的服務，environment 要有 OTEL_SERVICE_NAME。
 
     只讀主檔，compose.dev.yml 這類疊加檔裡補的不算：避免本機有、部署沒有。
+    extends: 不展開：繼承來的 environment 不算，靠 extends 繼承 build: 的服務不查。
     """
     rel = next((c for c in COMPOSE if exists(root, c, "file")), None)
     if rel is None:
@@ -480,11 +480,16 @@ def check_otel_service_name(root, report):
     for name, service in services.items():
         if not isinstance(service, dict) or "build" not in service:
             continue
-        if OTEL_SERVICE_NAME in environment_keys(service.get("environment")):
+        keys, empty = environment_keys(service.get("environment"))
+        if OTEL_SERVICE_NAME in keys:
             continue
+        if OTEL_SERVICE_NAME in empty:
+            why = "environment 有寫鍵但沒給值；從 shell 帶入的不算"
+        else:
+            why = "environment 沒設"
         report.error(
-            "缺 {key}：{rel} 的服務 {service}（有 build:，environment 沒設）。補法：{howto}".format(
-                key=OTEL_SERVICE_NAME, rel=rel, service=name,
+            "缺 {key}：{rel} 的服務 {service}（有 build:，{why}）。補法：{howto}".format(
+                key=OTEL_SERVICE_NAME, rel=rel, service=name, why=why,
                 howto=OTEL_HOWTO.format(key=OTEL_SERVICE_NAME, service=name),
             )
         )

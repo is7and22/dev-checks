@@ -482,7 +482,15 @@ class OtelServiceNameTest(SkeletonTestCase):
         for env in ("      OTEL_SERVICE_NAME:\n", "      - OTEL_SERVICE_NAME\n", "      - OTEL_SERVICE_NAME=\n"):
             with self.subTest(env=env):
                 self.compose("services:\n  api:\n    build: ./api\n    environment:\n" + env)
-                self.assertMissing("api")
+                self.assertIn("有寫鍵但沒給值", self.assertMissing("api"))
+
+    def test_list_key_with_spaces_does_not_count(self):
+        # compose 把 = 前面整串當變數名，含空白就不是 OTEL_SERVICE_NAME
+        self.compose(
+            "services:\n  api:\n    build: ./api\n    environment:\n"
+            "      - 'OTEL_SERVICE_NAME = proj-api'\n"
+        )
+        self.assertMissing("api")
 
     def test_overlay_file_does_not_count(self):
         self.compose("services:\n  api:\n    build: ./api\n")

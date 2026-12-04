@@ -46,3 +46,16 @@ authorized: 「可以，兩處都改」（2026-12-04，使用者對 mini-16；�
 - 不改 faninsights（copilot-runtime 的注入另開單）
 - 不打 tag（協調決定）
 - 不擴到檢查啟動指令有沒有 `opentelemetry-instrument`；發現非做不可就停下來回報 mini-16
+
+## 進度
+
+13:16 backend-otel-service-name：實作與驗收完成，全套 162 個測試綠（含走 pre-commit 框架的測試）
+
+- `checks/project_skeleton.py` 加 `check_otel_service_name`：讀 `compose.yaml`（優先）或 `compose.yml`，有 `build:` 的服務 `environment` 要有 `OTEL_SERVICE_NAME` 且有值；每個缺的服務印一行，含服務名與補法
+- 解析用 `yaml.safe_load`，`<<:` 合併鍵（含 `<<: [*a, *b]`）由它展開；`pyproject.toml` 加 `dependencies = ["PyYAML>=6"]`，pre-commit 裝 hook 時一起裝
+- CI 在 unittest 前加 `python -m pip install -e .`：單元測試直接 import 檢查程式，要先有 PyYAML
+- 解讀（可被駁回）：只寫鍵不給值（`KEY:`、`- KEY`、`- KEY=`）視為從 shell 帶入，不算有設，訊息另寫「有寫鍵但沒給值」；`extends:` 不展開，README 寫明
+- 驗收 1：faninsights 主 checkout（main 6d00725）exit 1，只列 `copilot-runtime`；暫存副本補上後 exit 0；再拿掉 `backend` 的設定，紅且只列 `backend`
+- 驗收 2：`check_otel_service_name` 改成直接 return，`OtelServiceNameTest` 11 支紅 10 支（壞 YAML 那支也紅）
+
+diff 審查：唯讀子代理審 `origin/main..HEAD`。項目沒有 CLAUDE.md，也沒指定審查 skill，照「ruff 與既有測試」審。必修 0。可修三項已修：無值的訊息寫清楚；清單寫法的鍵不去空白（`- 'OTEL_SERVICE_NAME = x'` 不算有設，加了測試）；README 註明 `extends:` 不展開。不修：ruff UP032（f-string）4 條，既有程式都用 `.format`，照既有寫法
