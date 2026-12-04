@@ -10,7 +10,7 @@
 |---|---|---|
 | `ticket-format` | `docs/tasks/` 裡的派工單缺必要的行：「實際路徑：」「寫入端：」「驗收分派：」。檔名日期 2026-11-23 起（或檔名沒有日期）的單另要「最容易漏」一段或一行、「手冊：」，以及「範圍：」行含 backend／後端且內文含 OpenAPI、回傳或新欄位時的「舊版 app 相容：」 | 有 |
 | `forbidden-text` | repo 裡出現不該出現的字串，例如另一個 repo 的路徑或內部連結語法。字串由引用的項目用 `args` 給 | 有 |
-| `project-skeleton` | 項目骨架缺了或放錯地方。必要的檔與目錄、宣告了的選配、README 的「目錄」標題與驗收文件指標行、submodule 釘 tag、資料夾名只用英文、feature 檔的 use case 標記；細節見下一節 | 有 |
+| `project-skeleton` | 項目骨架缺了或放錯地方。必要的檔與目錄、宣告了的選配、README 的「目錄」標題與驗收文件指標行、submodule 釘 tag、資料夾名只用英文、feature 檔的 use case 標記、compose 自建服務的 `OTEL_SERVICE_NAME`；細節見下一節 | 有 |
 | `story-map-diagram` | `docs/product/story-map.md` 的故事地圖（`docs/product/story-map.svg`）與各 use case 檔的流程圖，跟功能表、角色地圖、use case 檔、feature 檔算出來的不同，或還沒產生；細節見下面 | 有 |
 
 每支檢查都附會紅的測試：放一份違規的檔，確認檢查擋下並說出缺什麼。
@@ -26,6 +26,8 @@ optional = ["contracts", "deploy"]
 ```
 
 每個項目都要有：`README.md`（含「目錄」一節）、`CLAUDE.md`、`.claude/skills/`、`mise.toml`、`.env.example`、`.gitignore`、`.pre-commit-config.yaml`、`compose.yaml` 或 `compose.yml`、`scripts/check_all.sh`、`docs/tasks/`、`docs/adr/`，以及 CI：`.github/workflows/` 與 `bitbucket-pipelines.yml` 恰好一個。
+
+compose 自建服務的 `OTEL_SERVICE_NAME`：不論宣告什麼都查。根目錄的 compose 主檔裡有 `build:` 的服務，`environment` 要有 `OTEL_SERVICE_NAME` 且有值，否則印「缺 OTEL_SERVICE_NAME：<檔> 的服務 <服務名>（…）」與補法：Python 用 `opentelemetry-instrument` 包住啟動指令，Node 用 `NODE_OPTIONS` 載 `@opentelemetry/auto-instrumentations-node`。漏一個服務，trace 就在那裡斷成兩條，不會有錯誤訊息。`environment` 的 mapping 與 `KEY=value` 清單都認，`<<: *anchor` 合併進來的也算；只寫鍵不給值（從 shell 帶進來）不算。只讀主檔，`compose.dev.yml` 這類疊加檔裡補的不算；沒有 `build:` 的第三方映像（資料庫、Collector）不查。
 
 宣告了選配才查：
 
@@ -161,9 +163,9 @@ pre-commit run --all-files    # CI 與手動全掃
 
 ## 開發
 
-- 檢查用 Python 寫，只用標準函式庫
+- 檢查用 Python 寫，相依登記在 `pyproject.toml`（PyYAML，讀 compose 檔）；pre-commit 裝 hook 時會一起裝
 - 新增檢查：寫在 `checks/`，登記在 `.pre-commit-hooks.yaml`，測試放 `tests/`，更新上表
 - 工具版本固定在 `mise.toml`（Python、pre-commit）：`mise install`
-- 測試：`python -m unittest discover -s tests -t .`。`tests/test_try_repo.py` 在暫存 repo 裡走真的 pre-commit 框架，本機沒裝 pre-commit 時略過，CI 不略過
+- 測試：先 `python -m pip install -e .` 裝相依，再 `python -m unittest discover -s tests -t .`。`tests/test_try_repo.py` 在暫存 repo 裡走真的 pre-commit 框架，本機沒裝 pre-commit 時略過，CI 不略過
 - `forbidden-text` 不檢 `.pre-commit-config.yaml`：它本身一定含 pattern 的字面。引用端自己寫 `exclude` 會蓋掉這個預設，要把它併進去
 - 發版：改完打新 tag，引用的項目跑 `pre-commit autoupdate`

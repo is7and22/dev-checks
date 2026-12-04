@@ -14,6 +14,8 @@ import subprocess
 import sys
 import urllib.parse
 
+import yaml
+
 DECLARATION = "project-skeleton.toml"
 DECLARATION_EXAMPLE = """\
 # project-skeleton.toml：本項目選了哪些選配；沒有選配就寫 optional = []
@@ -35,6 +37,13 @@ REQUIRED = (
     ("docs/adr", "dir", "決定紀錄"),
 )
 COMPOSE = ("compose.yaml", "compose.yml")
+# compose 裡有 build: 的服務（自建映像），environment 要設這個；第三方映像不查
+OTEL_SERVICE_NAME = "OTEL_SERVICE_NAME"
+OTEL_HOWTO = (
+    "environment 加 {key}: <項目>-{service}；啟動也要做零程式注入："
+    "Python 用 opentelemetry-instrument 包住啟動指令，"
+    "Node 設 NODE_OPTIONS=--require @opentelemetry/auto-instrumentations-node/register"
+)
 CI = (".github/workflows", "bitbucket-pipelines.yml")
 
 INFRA_KIT = "vendor/infra-kit"
@@ -431,6 +440,56 @@ def check_use_case_tags(root, report):
                 report.error("use case 不存在：@{}（{}:{}）".format(code, rel, at))
 
 
+def environment_keys(env):
+    """回傳 environment 裡有值的鍵。mapping 與 KEY=value 清單兩種寫法都認。
+
+    沒給值（`KEY:` 或清單裡只寫 `KEY`）是從啟動的 shell 帶進來，部署時不一定有，不算。
+    `<<: *anchor` 由 yaml.safe_load 展開，帶進來的鍵算。
+    """
+    keys = set()
+    if isinstance(env, dict):
+        for k, v in env.items():
+            if v is not None and str(v) != "":
+                keys.add(str(k))
+    elif isinstance(env, list):
+        for item in env:
+            if isinstance(item, str) and "=" in item:
+                k, v = item.split("=", 1)
+                if v != "":
+                    keys.add(k.strip())
+    return keys
+
+
+def check_otel_service_name(root, report):
+    """主 compose 檔裡有 build: 的服務，environment 要有 OTEL_SERVICE_NAME。
+
+    只讀主檔，compose.dev.yml 這類疊加檔裡補的不算：避免本機有、部署沒有。
+    """
+    rel = next((c for c in COMPOSE if exists(root, c, "file")), None)
+    if rel is None:
+        return
+    try:
+        with open(os.path.join(root, rel), encoding="utf-8") as f:
+            data = yaml.safe_load(f)
+    except (yaml.YAMLError, UnicodeDecodeError) as e:
+        report.error("{} 讀不了，OTEL_SERVICE_NAME 沒查：{}".format(rel, e))
+        return
+    services = data.get("services") if isinstance(data, dict) else None
+    if not isinstance(services, dict):
+        return
+    for name, service in services.items():
+        if not isinstance(service, dict) or "build" not in service:
+            continue
+        if OTEL_SERVICE_NAME in environment_keys(service.get("environment")):
+            continue
+        report.error(
+            "缺 {key}：{rel} 的服務 {service}（有 build:，environment 沒設）。補法：{howto}".format(
+                key=OTEL_SERVICE_NAME, rel=rel, service=name,
+                howto=OTEL_HOWTO.format(key=OTEL_SERVICE_NAME, service=name),
+            )
+        )
+
+
 def check(root):
     report = Report()
     optional = read_declaration(root, report)
@@ -440,6 +499,7 @@ def check(root):
             report.missing(rel, what)
     if not any(exists(root, c, "file") for c in COMPOSE):
         report.missing(" 或 ".join(COMPOSE), "本機與部署共用的服務")
+    check_otel_service_name(root, report)
     ci = [c for c, kind in zip(CI, ("dir", "file")) if exists(root, c, kind)]
     if not ci:
         report.missing(" 或 ".join(CI), "CI，兩者恰好一個")

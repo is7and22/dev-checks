@@ -375,6 +375,132 @@ class MisplacedTest(SkeletonTestCase):
         self.assertFailsWith("放錯：lib/kit（.gitmodules 的 submodule lib/kit） → vendor/kit")
 
 
+class OtelServiceNameTest(SkeletonTestCase):
+    """compose 主檔裡有 build: 的服務，environment 要有 OTEL_SERVICE_NAME。"""
+
+    def compose(self, body, name="compose.yaml"):
+        if name != "compose.yaml":
+            self.remove("compose.yaml")
+        self.write(name, body)
+
+    def assertMissing(self, *services, absent=()):
+        out = self.assertFailsWith(
+            *("缺 OTEL_SERVICE_NAME：compose.yaml 的服務 {}（".format(s) for s in services)
+        )
+        for s in absent:
+            self.assertNotIn("的服務 {}（".format(s), out)
+        self.assertIn("opentelemetry-instrument", out)
+        self.assertIn("@opentelemetry/auto-instrumentations-node", out)
+        return out
+
+    def test_mapping_missing(self):
+        self.compose(
+            "services:\n"
+            "  api:\n"
+            "    build: ./api\n"
+            "    environment:\n"
+            "      LOG_LEVEL: info\n"
+        )
+        self.assertMissing("api")
+
+    def test_list_missing(self):
+        self.compose(
+            "services:\n"
+            "  web:\n"
+            "    build: { context: ./web }\n"
+            "    environment:\n"
+            "      - LOG_LEVEL=info\n"
+        )
+        self.assertMissing("web")
+
+    def test_no_environment(self):
+        self.compose("services:\n  api:\n    build: ./api\n")
+        self.assertMissing("api")
+
+    def test_both_forms_set_pass(self):
+        self.compose(
+            "services:\n"
+            "  api:\n"
+            "    build: ./api\n"
+            "    environment:\n"
+            "      OTEL_SERVICE_NAME: proj-api\n"
+            "  web:\n"
+            "    build: ./web\n"
+            "    environment:\n"
+            "      - OTEL_SERVICE_NAME=proj-web\n"
+        )
+        self.assertPasses()
+
+    def test_anchor_merge_counts(self):
+        # 跟 faninsights 不同：服務名也放在 anchor 裡，合併進來的要算
+        self.compose(
+            "x-otel: &otel\n"
+            "  OTEL_SERVICE_NAME: proj-api\n"
+            "  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318\n"
+            "services:\n"
+            "  api:\n"
+            "    build: ./api\n"
+            "    environment:\n"
+            "      <<: *otel\n"
+            "      LOG_LEVEL: info\n"
+        )
+        self.assertPasses()
+
+    def test_anchor_without_name_does_not_count(self):
+        # faninsights 的寫法：anchor 只帶共用的 OTEL_*，服務名各自寫
+        body = (
+            "x-otel: &otel\n"
+            "  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318\n"
+            "services:\n"
+            "  api:\n"
+            "    build: ./api\n"
+            "    environment:\n"
+            "      <<: *otel\n"
+            "      OTEL_SERVICE_NAME: proj-api\n"
+            "  runtime:\n"
+            "    build: ./runtime\n"
+            "    environment:\n"
+            "      <<: *otel\n"
+        )
+        self.compose(body)
+        self.assertMissing("runtime", absent=("api",))
+
+    def test_without_build_not_checked(self):
+        self.compose(
+            "services:\n"
+            "  postgres:\n"
+            "    image: postgres:17\n"
+            "    environment:\n"
+            "      POSTGRES_PASSWORD: x\n"
+            "  otel-collector:\n"
+            "    image: otel/opentelemetry-collector-contrib:0.120.0\n"
+        )
+        self.assertPasses()
+
+    def test_name_without_value_does_not_count(self):
+        # 沒給值是從啟動的 shell 帶進來，部署時不一定有
+        for env in ("      OTEL_SERVICE_NAME:\n", "      - OTEL_SERVICE_NAME\n", "      - OTEL_SERVICE_NAME=\n"):
+            with self.subTest(env=env):
+                self.compose("services:\n  api:\n    build: ./api\n    environment:\n" + env)
+                self.assertMissing("api")
+
+    def test_overlay_file_does_not_count(self):
+        self.compose("services:\n  api:\n    build: ./api\n")
+        self.write(
+            "compose.dev.yml",
+            "services:\n  api:\n    environment:\n      OTEL_SERVICE_NAME: proj-api\n",
+        )
+        self.assertMissing("api")
+
+    def test_compose_yml_name(self):
+        self.compose("services:\n  api:\n    build: ./api\n", name="compose.yml")
+        self.assertFailsWith("缺 OTEL_SERVICE_NAME：compose.yml 的服務 api（")
+
+    def test_invalid_yaml(self):
+        self.compose("services:\n  api: [\n")
+        self.assertFailsWith("compose.yaml 讀不了，OTEL_SERVICE_NAME 沒查")
+
+
 class SubmoduleTest(SkeletonTestCase):
     def setUp(self):
         super().setUp()
