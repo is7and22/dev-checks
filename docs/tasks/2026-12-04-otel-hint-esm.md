@@ -37,3 +37,11 @@ authorized: 「可以，兩處都改」（2026-12-04，使用者對 mini-16；�
 ## 不要做
 
 - 不改檢查邏輯；不打 tag
+
+## 進度
+
+13:43 backend-otel-hint-esm：`OTEL_HOWTO` 的 Node 補法分成 CommonJS（`--require …/register`）與 ESM（`--experimental-loader=@opentelemetry/instrumentation/hook.mjs --import …/register`，兩個套件列為直接依賴，並註明只寫 `--import` 不報錯但沒有 span）。檢查邏輯沒動。測試斷言 loader、`--import`、直接依賴三段；README 同步一句。
+
+驗收：缺 `OTEL_SERVICE_NAME` 的 compose（`services: api: build: .`）跑 `project-skeleton --root`，輸出含 `--experimental-loader` 與 `--import`。全套 162 個測試綠，pre-commit 綠。
+
+diff 審查：唯讀子代理，本 repo 沒有指定的技術 skill，照 ruff 與既有測試審。結論是訊息、`.format()`、README、檢查邏輯都沒問題。兩項小問題已處理：跑測試產生的 `uv.lock` 不提交；補上「直接依賴」那句的斷言。

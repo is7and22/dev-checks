@@ -390,7 +390,10 @@ class OtelServiceNameTest(SkeletonTestCase):
         for s in absent:
             self.assertNotIn("的服務 {}（".format(s), out)
         self.assertIn("opentelemetry-instrument", out)
-        self.assertIn("@opentelemetry/auto-instrumentations-node", out)
+        self.assertIn("--require @opentelemetry/auto-instrumentations-node/register", out)
+        self.assertIn("--experimental-loader=@opentelemetry/instrumentation/hook.mjs", out)
+        self.assertIn("--import @opentelemetry/auto-instrumentations-node/register", out)
+        self.assertIn("@opentelemetry/instrumentation 與 @opentelemetry/auto-instrumentations-node 都列為直接依賴", out)
         return out
 
     def test_mapping_missing(self):

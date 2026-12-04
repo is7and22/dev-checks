@@ -42,7 +42,12 @@ OTEL_SERVICE_NAME = "OTEL_SERVICE_NAME"
 OTEL_HOWTO = (
     "environment 加 {key}: <項目>-{service}；啟動也要做零程式注入："
     "Python 用 opentelemetry-instrument 包住啟動指令，"
-    "Node 設 NODE_OPTIONS=--require @opentelemetry/auto-instrumentations-node/register"
+    "Node 設 NODE_OPTIONS：CommonJS 用 --require @opentelemetry/auto-instrumentations-node/register；"
+    "ESM（package.json 有 \"type\": \"module\"）用 "
+    "--experimental-loader=@opentelemetry/instrumentation/hook.mjs "
+    "--import @opentelemetry/auto-instrumentations-node/register，"
+    "且 @opentelemetry/instrumentation 與 @opentelemetry/auto-instrumentations-node 都列為直接依賴"
+    "（只寫 --import 不報錯，但收請求沒有 span）"
 )
 CI = (".github/workflows", "bitbucket-pipelines.yml")
 
