@@ -289,6 +289,28 @@ def check_dir_names(root, report):
         report.error("資料夾名要用英文：{}（檔名可以中文）".format(d))
 
 
+def dev_namespace_shadows(paths):
+    """回傳會蓋掉 dev 命名空間套件的路徑：任何一層的 dev.py，或 dev/__init__.py。
+
+    比對完整檔名與資料夾名：devtools.py、dev_utils.py、沒有 __init__.py 的 dev/ 不算。
+    """
+    return [
+        p for p in paths
+        if p.split("/")[-1] == "dev.py" or p.split("/")[-2:] == ["dev", "__init__.py"]
+    ]
+
+
+def check_dev_namespace(root, report):
+    """agent-kit 的 import 前綴 dev 是命名空間套件，項目裡的 dev.py 或 dev/__init__.py 會蓋掉它。"""
+    r = git(root, "ls-files", "-z")
+    if r.returncode != 0:
+        report.note("讀不到 git ls-files，dev 命名空間沒查：{}".format(r.stderr.strip()))
+        return
+    paths = [p for p in r.stdout.split("\0") if p]
+    for p in sorted(dev_namespace_shadows(paths)):
+        report.error("會蓋掉 dev 命名空間（agent-kit）：{}，改名".format(p))
+
+
 def readme_lines(root):
     """回傳 README.md 在 code fence 以外的行；沒有 README 時回傳 None。"""
     path = os.path.join(root, "README.md")
@@ -538,6 +560,7 @@ def check(root):
             check_acceptance_pointer(root, lines, report)
 
     check_dir_names(root, report)
+    check_dev_namespace(root, report)
 
     for rel, where in MISPLACED_DIRS:
         if os.path.isdir(os.path.join(root, rel)):

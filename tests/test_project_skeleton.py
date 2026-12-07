@@ -646,6 +646,50 @@ class DirNameTest(SkeletonTestCase):
         self.assertPasses()
 
 
+class DevNamespaceTest(SkeletonTestCase):
+    """git 追蹤的 dev.py 或 dev/__init__.py 會蓋掉 agent-kit 的 dev 命名空間，就擋。"""
+
+    def track(self, *rels):
+        for rel in rels:
+            self.write(rel, "x\n")
+        git(self.root, "add", "--", *rels)
+
+    def test_dev_py_in_subdir_fails(self):
+        self.track("scripts/dev.py")
+        self.assertFailsWith("會蓋掉 dev 命名空間（agent-kit）：scripts/dev.py，改名")
+
+    def test_dev_py_at_root_fails(self):
+        self.track("dev.py")
+        self.assertFailsWith("會蓋掉 dev 命名空間（agent-kit）：dev.py，改名")
+
+    def test_dev_package_in_subdir_fails(self):
+        self.track("agent/dev/__init__.py")
+        self.assertFailsWith("會蓋掉 dev 命名空間（agent-kit）：agent/dev/__init__.py，改名")
+
+    def test_dev_package_at_root_fails(self):
+        self.track("dev/__init__.py")
+        self.assertFailsWith("會蓋掉 dev 命名空間（agent-kit）：dev/__init__.py，改名")
+
+    def test_dev_dir_without_init_passes(self):
+        self.track("docs/dev/readme.md", "agent/dev/chat.py")
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_similar_names_pass(self):
+        self.track("devtools.py", "dev_utils.py", "scripts/mydev.py", "devx/__init__.py", "dev.pyc.txt")
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_untracked_not_checked(self):
+        self.write("scripts/dev.py", "x\n")
+        self.assertPasses()
+
+    def test_checked_without_declaration_of_optional(self):
+        # 不論宣告什麼都查
+        self.write("project-skeleton.toml", 'optional = ["design"]\n')
+        self.mkdir("docs/design")
+        self.track("agent/dev/__init__.py")
+        self.assertFailsWith("會蓋掉 dev 命名空間（agent-kit）：agent/dev/__init__.py")
+
+
 class GitmodulesParseTest(unittest.TestCase):
     def test_tabs_spaces_quotes_and_comments(self):
         with tempfile.TemporaryDirectory() as root:
