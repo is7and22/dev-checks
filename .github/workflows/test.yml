@@ -17,4 +17,7 @@ jobs:
           REQUIRE_PRE_COMMIT: "1"
         run: python -m unittest discover -s tests -t . -v
       - name: 本 repo 自己的 pre-commit
+        env:
+          # CI 的 commit 已經存在，runner 也沒設身分；commit-identity 只在本機 commit 時有意義
+          SKIP: commit-identity
         run: pre-commit run --all-files --show-diff-on-failure

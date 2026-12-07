@@ -1,4 +1,4 @@
-# 本 repo 自己用這兩支檢查守 docs/。
+# 本 repo 自己用 ticket-format、forbidden-text 守 docs/，用 commit-identity 守 commit 身分。
 # repo: local 不會安裝本 repo，所以用 python -m 從工作目錄載入 checks。
 repos:
   - repo: local
@@ -16,3 +16,11 @@ repos:
         files: ^(docs/.*|README\.md)$
         # 本機家目錄的絕對路徑、雙中括號連結語法
         args: [--pattern, "/Users/", --pattern, "[["]
+      - id: commit-identity
+        name: commit-identity
+        entry: python -m checks.commit_identity
+        language: python
+        always_run: true
+        pass_filenames: false
+        stages: [pre-commit]
+        args: [--email, is7and22@gmail.com]

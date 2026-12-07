@@ -12,6 +12,7 @@
 | `forbidden-text` | repo 裡出現不該出現的字串，例如另一個 repo 的路徑或內部連結語法。字串由引用的項目用 `args` 給 | 有 |
 | `project-skeleton` | 項目骨架缺了或放錯地方。必要的檔與目錄、宣告了的選配、README 的「目錄」標題與驗收文件指標行、submodule 釘 tag、資料夾名只用英文、不蓋掉 dev 命名空間、feature 檔的 use case 標記、compose 自建服務的 `OTEL_SERVICE_NAME`；細節見下一節 | 有 |
 | `story-map-diagram` | `docs/product/story-map.md` 的故事地圖（`docs/product/story-map.svg`）與各 use case 檔的流程圖，跟功能表、角色地圖、use case 檔、feature 檔算出來的不同，或還沒產生；細節見下面 | 有 |
+| `commit-identity` | commit 的作者或提交者 email 不在允許清單，例如沒設 `user.email` 時 git 用的本機預設身分。清單由引用的項目用 `args` 給；細節見下面 | 有 |
 
 每支檢查都附會紅的測試：放一份違規的檔，確認檢查擋下並說出缺什麼。
 
@@ -141,6 +142,22 @@ git add docs/product/
 
 一定要帶 `--all-files`：不帶時 pre-commit 會先把沒 stage 的改動藏起來，hook 讀到的是舊內容。環境變數 `STORY_MAP_DIAGRAM_WRITE=1` 或參數 `--write` 才寫檔。改了功能表、角色地圖、use case 檔或 feature 檔的 tag 與場景，圖就會過期，commit 時被擋。沒有 `docs/product/story-map.md` 的項目直接通過；有 story-map.md 但找不到功能表、沒有 H1，或區塊沒有結尾標記，都算失敗。檔頭的 BOM 與 CRLF 換行寫回時照原樣保留。
 
+### commit-identity
+
+公開 repo 在沒設 `user.name`、`user.email` 的機器上 commit 時，git 會用本機預設身分（真名、主機名 email），推上去才發現。這支 hook 在 commit 前讀作者與提交者的 email，不在清單就擋下，並印出該設的 `git config user.name`、`git config user.email` 兩行。
+
+```yaml
+      - id: commit-identity
+        args: [--email, you@example.com, --email, 12345+you@users.noreply.github.com]
+```
+
+- 允許的 email 一律由 `--email` 給，可給多次；一個都沒給時當成設定錯誤，回 2
+- 身分用 `git var GIT_AUTHOR_IDENT`、`git var GIT_COMMITTER_IDENT` 取，跟 git commit 的算法相同。環境變數 `GIT_AUTHOR_EMAIL` 會蓋過 `user.email`，只讀設定會放過它
+- 作者與提交者都查：rebase、cherry-pick 會保留原作者、換上目前的提交者，兩者會不同。提交者是本機預設身分時 GitHub 一樣看得到
+- `always_run: true`：只刪檔或空 commit 時沒有檔案交給 hook，少了它就不會跑
+- 取不到身分（例如設了 `user.useConfigOnly=true` 卻沒設 email）也算失敗
+- CI 跑 `pre-commit run --all-files` 時 commit 已經存在，runner 也沒設身分，所以用 `SKIP=commit-identity` 略過
+
 ## 項目怎麼接
 
 ```yaml
@@ -154,12 +171,16 @@ repos:
         args: [--pattern, "某個不該出現的字串"]
       - id: project-skeleton
       - id: story-map-diagram
+      - id: commit-identity
+        args: [--email, you@example.com]
 ```
 
 ```sh
 pre-commit install            # 裝成 git pre-commit
 pre-commit run --all-files    # CI 與手動全掃
 ```
+
+接了 `commit-identity` 的項目，CI 跑 pre-commit 的那一步要設環境變數 `SKIP: commit-identity`：CI 的 runner 沒設身分，不略過一定紅。
 
 本 repo 是 private：CI 拉它要有讀取權限的 token（GitHub Actions、Bitbucket Pipelines 各設一次）。
 

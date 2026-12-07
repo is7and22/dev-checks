@@ -14,6 +14,7 @@ ticket-format = "checks.ticket_format:main"
 forbidden-text = "checks.forbidden_text:main"
 project-skeleton = "checks.project_skeleton:main"
 story-map-diagram = "checks.story_map_diagram:main"
+commit-identity = "checks.commit_identity:main"
 
 [tool.setuptools]
 packages = ["checks"]

@@ -51,3 +51,14 @@ authorized: 「做」（2026-12-07，使用者對協調 mini-16；回答「開�
 - 不在 hook 裡寫死任何 email，一律由 `--email` 給
 
 ## 進度
+
+15:01 backend-dc-commit-identity：完成
+- 新增 `checks/commit_identity.py`、`tests/test_commit_identity.py`；`.pre-commit-hooks.yaml` 加 `commit-identity`（`always_run`、`pass_filenames: false`、`stages: [pre-commit]`）；`pyproject.toml` 加 entry point；README 加一節與表格列
+- 驗收 1：五支綠。比對改成永遠通過時紅的兩行：
+  - `FAIL: test_right_author_wrong_committer_fails`
+  - `FAIL: test_wrong_author_fails_with_email_and_fix`
+- 驗收 2：`.pre-commit-config.yaml` 以 `repo: local` 接上、允許 `is7and22@gmail.com`，`pre-commit run --all-files` 綠；`GIT_AUTHOR_EMAIL=x@host.local` 時 commit-identity Failed（exit 1），印出該 email 與兩行修正指令
+- 全部測試：`REQUIRE_PRE_COMMIT=1 python -m unittest discover -s tests -t .` 176 支綠
+- 範圍外連帶改動：`.github/workflows/test.yml` 跑 pre-commit 那一步設 `SKIP: commit-identity`。CI runner 沒設身分，不略過本 repo CI 一定紅。三個公開 repo 接上時，它們的 CI 也要設這個 SKIP（README「項目怎麼接」已寫）
+
+diff 審查：唯讀子代理，本項目沒有審查 skill（技術 skill：無），照單子與既有寫法審。必修 0。可修兩項已修：README「項目怎麼接」補 CI 要設 SKIP；作者與提交者都失敗時修正指令只印一次。不修：try-repo 框架測試（單子沒要求，驗收 2 已實跑）；email 比對分大小寫（清單由使用者給，精確比對好預期）。子代理實測 `git commit --author=…` 時 hook 讀得到該值、名字含角括號時解析不會錯

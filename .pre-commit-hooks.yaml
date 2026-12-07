@@ -29,3 +29,12 @@
   language: python
   always_run: true
   pass_filenames: false
+
+- id: commit-identity
+  name: commit-identity（commit 的作者與提交者 email）
+  description: git var 取到的作者或提交者 email 不在 --email 清單就失敗；沒給 --email 視為設定錯誤
+  entry: commit-identity
+  language: python
+  always_run: true
+  pass_filenames: false
+  stages: [pre-commit]
