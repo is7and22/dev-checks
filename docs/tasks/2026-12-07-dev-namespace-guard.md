@@ -46,3 +46,18 @@ authorized: 「可以，照方案做」（2026-12-07，使用者對協調 mini-1
 - 發現要改的不只這些，停下來回報 mini-16
 
 ## 進度
+
+12:44 backend-dc-dev-namespace-guard：完成，待併 main。
+
+- 檢查：`checks/project_skeleton.py` 加 `check_dev_namespace`，讀 `git ls-files -z`，路徑最後一段是 `dev.py`，或最後兩段是 `dev/__init__.py` 就報「會蓋掉 dev 命名空間（agent-kit）：<路徑>，改名」。掛在 `check_dir_names` 後面，不論宣告什麼都查；其他檢查沒動
+- 驗收 1：`scripts/dev.py`、根目錄 `dev.py` 都紅，訊息列出路徑
+- 驗收 2：`agent/dev/__init__.py`、根目錄 `dev/__init__.py` 紅；`docs/dev/readme.md`、`agent/dev/chat.py` 不紅；`devtools.py`、`dev_utils.py`、`scripts/mydev.py`、`devx/__init__.py` 不紅
+- 驗收 3：`python -m unittest discover -s tests -t .` 171 個全綠（含 try-repo，pre-commit 有跑沒略過）；`pre-commit run --all-files` 綠
+- README：工具表與 project-skeleton 一節各補一句
+- 版本與 tag 沒動
+
+diff 審查：唯讀子代理。本 repo 沒有指定審查 skill（收尾規則寫「技術 skill：無」），所以沒載 skill，改對照既有檢查與測試的寫法。
+
+- 必修 0。子代理逐一改壞條件（只查根目錄、有 dev 資料夾就紅、子字串比對、拿掉 `__init__.py` 條件、不掛進 `check()`），各有測試轉紅
+- 可修，已修：拿掉 `-z` 沒有測試會紅，補 `工具/dev.py` 的測試（沒用 `-z` 時 git 把路徑加引號跳脫，比對不到）；README「結尾是 `dev/__init__.py`」改成「最後兩段是」，免得讀成 `mydev/__init__.py` 也算
+- 不修：任何深度的 `dev.py` 都紅，含不在搜尋路徑上的（單子明訂任何深度）；`Dev.py`、`.pyc` 不查（import 分大小寫，編譯產物不進 git，單子只列兩種）；ruff 的 UP032 照既有 `.format` 寫法

@@ -678,6 +678,11 @@ class DevNamespaceTest(SkeletonTestCase):
         self.track("devtools.py", "dev_utils.py", "scripts/mydev.py", "devx/__init__.py", "dev.pyc.txt")
         self.assertEqual(self.assertPasses(), "")
 
+    def test_non_ascii_dir_path_not_escaped(self):
+        # 沒用 -z 時 git 會把路徑加引號跳脫，最後一段變成 dev.py" 就比對不到
+        self.track("工具/dev.py")
+        self.assertFailsWith("會蓋掉 dev 命名空間（agent-kit）：工具/dev.py，改名")
+
     def test_untracked_not_checked(self):
         self.write("scripts/dev.py", "x\n")
         self.assertPasses()

@@ -53,7 +53,7 @@ submodule 釘 tag：`.gitmodules` 有登記、git index 裡是 gitlink；有 che
 
 資料夾名只用英文：不論宣告什麼都查。`git ls-files` 列出的每個路徑，除了最後一段的檔名，任何一層資料夾名有非 ASCII 字元就擋，印「資料夾名要用英文：<資料夾路徑>（檔名可以中文）」，同一個資料夾只印一次。`docs/dev/本機開發.md` 可以，`docs/開發/x.md` 不行。只有 `.gitkeep` 的空資料夾也在 `git ls-files` 裡，照樣查；沒追蹤的檔不查；submodule 只查掛點路徑，不查裡面的內容。
 
-不蓋掉 dev 命名空間：不論宣告什麼、項目有沒有用 agent-kit 都查。agent-kit 的 import 前綴 `dev` 是沒有 `__init__.py` 的命名空間套件，搜尋路徑上只要有 `dev.py` 或帶 `__init__.py` 的 `dev/`，`from dev.chat import …` 就只報 `No module named 'dev.chat'`。`git ls-files` 列出的路徑裡，任何一層檔名是 `dev.py`，或結尾是 `dev/__init__.py`，各印一行「會蓋掉 dev 命名空間（agent-kit）：<路徑>，改名」。比對完整名字：`devtools.py`、`dev_utils.py` 不算，沒有 `__init__.py` 的 `docs/dev/` 也不算。
+不蓋掉 dev 命名空間：不論宣告什麼、項目有沒有用 agent-kit 都查。agent-kit 的 import 前綴 `dev` 是沒有 `__init__.py` 的命名空間套件，搜尋路徑上只要有 `dev.py` 或帶 `__init__.py` 的 `dev/`，`from dev.chat import …` 就只報 `No module named 'dev.chat'`。`git ls-files` 列出的路徑裡，任何一層檔名是 `dev.py`，或最後兩段是 `dev/__init__.py`，各印一行「會蓋掉 dev 命名空間（agent-kit）：<路徑>，改名」。比對完整名字：`devtools.py`、`dev_utils.py` 不算，沒有 `__init__.py` 的 `docs/dev/` 也不算。
 
 feature 檔的 use case 標記：宣告了 `contracts` 才查。`git ls-files '*.feature'` 列出的每個檔，逐個場景算出它的 tag：Feature 層的 tag、`Rule` 層的 tag 與場景自己的 tag 合起來，Scenario Outline 另加它底下 `Examples` 的 tag。場景沒有任何一個 `@<大寫字母>-UC<數字>` 形式的 tag，印「缺 use case 標記：<檔>:<行> <場景名>」。有這種 tag，但 `docs/product/use-cases/` 底下沒有以「<編號>-」或「<編號>.」開頭的 `.md`，印「use case 不存在：@<編號>（<檔>:<行>）」，同一個編號只印一次。`@AC-UC2` 對不到 `AC-UC02-登入.md`，`@AC-UC1` 也對不到 `AC-UC10-匯出.md`。`@wip`、`@slow` 這類其他 tag 不管。
 
