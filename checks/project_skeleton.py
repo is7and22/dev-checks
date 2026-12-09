@@ -124,6 +124,11 @@ H2 = re.compile(r"^ {0,3}##(\s|$)")
 GOAL_LEVEL = re.compile(r"^ {0,3}[-*]\s+目標層級\s*[：:]\s*(.*?)\s*$")
 GOAL_LEVEL_VALUE = "使用者目標"
 GOAL_LEVEL_EXAMPLE = "- 目標層級：使用者目標（理由）"
+# 「確認狀態：已確認…」的 use case 表示可以開工，不能還有「## 未決問題」一節或「未定」字樣
+CONFIRMED = re.compile(r"^ {0,3}(?:[-*]\s+)?確認狀態\s*[：:]\s*(.*?)\s*$")
+CONFIRMED_VALUE = "已確認"
+OPEN_SECTION = re.compile(r"^ {0,3}##\s+未決問題\s*#*\s*$")
+UNDECIDED = "未定"
 
 
 class Report:
@@ -527,6 +532,60 @@ def check_use_case_goal_level(root, report):
             report.error(problem)
 
 
+def confirmed_open_problems(rel, text):
+    """已確認的 use case 還有未決問題一節或「未定」字樣時，每處回傳一行；未確認的回傳空串列。
+
+    確認狀態行取 fence 外的第一行（項目把它寫在檔頭或例外流程一節都認）。
+    「未定」只查第一個 `## ` 之後、fence 外，且跳過確認狀態那行本身（它可能寫「原本未定，已定案」）。
+    """
+    lines = text.lstrip("\ufeff").splitlines()
+    status_at = None
+    in_fence = False
+    for i, line in enumerate(lines):
+        if FENCE.match(line):
+            in_fence = not in_fence
+            continue
+        if not in_fence:
+            m = CONFIRMED.match(line)
+            if m:
+                if not m.group(1).startswith(CONFIRMED_VALUE):
+                    return []
+                status_at = i
+                break
+    if status_at is None:
+        return []
+    problems = []
+    in_fence = False
+    in_body = False
+    for i, line in enumerate(lines):
+        if FENCE.match(line):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        if H2.match(line):
+            in_body = True
+        if OPEN_SECTION.match(line):
+            problems.append("已確認的 use case 還有未決問題一節：{}:{}".format(rel, i + 1))
+        elif in_body and i != status_at and UNDECIDED in line:
+            problems.append("已確認的 use case 內文有「{}」：{}:{}".format(UNDECIDED, rel, i + 1))
+    return problems
+
+
+def check_use_case_confirmed_open(root, report):
+    """docs/product/use-cases/ 裡檔名 <編號>-<名稱>.md 且已確認的，不能還有未決問題。"""
+    use_cases_dir = os.path.join(root, USE_CASES)
+    if not os.path.isdir(use_cases_dir):
+        return
+    for name in sorted(os.listdir(use_cases_dir)):
+        path = os.path.join(use_cases_dir, name)
+        if not USE_CASE_FILE.match(name) or not os.path.isfile(path):
+            continue
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for problem in confirmed_open_problems("{}/{}".format(USE_CASES, name), f.read()):
+                report.error(problem)
+
+
 def environment_keys(env):
     """回傳 (有值的鍵, 只寫鍵沒給值的鍵)。mapping 與 KEY=value 清單兩種寫法都認。
 
@@ -610,6 +669,7 @@ def check(root):
     if "contracts" in optional:
         check_use_case_tags(root, report)
     check_use_case_goal_level(root, report)
+    check_use_case_confirmed_open(root, report)
 
     lines = readme_lines(root)
     if lines is not None:

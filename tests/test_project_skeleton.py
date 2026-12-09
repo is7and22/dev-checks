@@ -10,6 +10,9 @@ from unittest import mock
 from checks import project_skeleton
 
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "use-case-goal-level")
+CONFIRMED_FIXTURES = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "fixtures", "use-case-confirmed-open"
+)
 
 GIT_ENV = dict(
     {k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
@@ -965,6 +968,101 @@ class UseCaseGoalLevelTest(SkeletonTestCase):
         # 只看目錄在不在，不看宣告
         self.write(self.DIR + "XX-UC01-一.md", "# 一\n")
         self.assertFailsWith("缺目標層級：")
+
+    def test_no_use_case_dir_passes(self):
+        self.assertFalse(os.path.isdir(os.path.join(self.root, self.DIR)))
+        self.assertPasses()
+
+
+class UseCaseConfirmedOpenTest(SkeletonTestCase):
+    """「確認狀態：已確認」的 use case 不能還有「## 未決問題」一節或內文的「未定」。"""
+
+    DIR = "docs/product/use-cases/"
+    GOAL = "- 目標層級：使用者目標（做完）\n"
+
+    def fixture(self, name):
+        with open(os.path.join(CONFIRMED_FIXTURES, name), encoding="utf-8") as f:
+            self.write(self.DIR + name, f.read())
+        return self.DIR + name
+
+    # 範例檔：會紅
+
+    def test_open_section(self):
+        rel = self.fixture("XX-UC01-已確認有未決一節.md")
+        out = self.assertFailsWith("已確認的 use case 還有未決問題一節：{}:13".format(rel))
+        self.assertNotIn("未定", out)
+
+    def test_undecided_in_body(self):
+        rel = self.fixture("XX-UC02-已確認內文未定.md")
+        out = self.assertFailsWith("已確認的 use case 內文有「未定」：{}:12".format(rel))
+        self.assertNotIn("未決問題一節", out)
+
+    def test_both(self):
+        rel = self.fixture("XX-UC03-已確認兩者都有.md")
+        self.assertFailsWith(
+            "已確認的 use case 內文有「未定」：{}:7".format(rel),
+            "已確認的 use case 還有未決問題一節：{}:13".format(rel),
+        )
+
+    # 範例檔：會過
+
+    def test_confirmed_clean(self):
+        # 檔頭與確認狀態行本身寫到「未定」不算
+        self.fixture("XX-UC04-已確認乾淨.md")
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_unconfirmed_not_checked(self):
+        self.fixture("XX-UC05-未確認有未決一節.md")
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_undecided_only_in_fence(self):
+        self.fixture("XX-UC06-已確認未定只在fence.md")
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_every_fixture_classified(self):
+        # 新增範例檔要歸到會紅或會過，不然它沒被測到
+        self.assertEqual(set(os.listdir(CONFIRMED_FIXTURES)), {
+            "XX-UC01-已確認有未決一節.md", "XX-UC02-已確認內文未定.md", "XX-UC03-已確認兩者都有.md",
+            "XX-UC04-已確認乾淨.md", "XX-UC05-未確認有未決一節.md", "XX-UC06-已確認未定只在fence.md",
+        })
+
+    # 其他邊界
+
+    def test_value_must_start_with_confirmed(self):
+        for value in ("未確認", "尚未已確認", "部分已確認"):
+            with self.subTest(value=value):
+                self.write(
+                    self.DIR + "XX-UC01-一.md",
+                    "# 一\n\n" + self.GOAL + "- 確認狀態：" + value + "\n\n## 未決問題\n",
+                )
+                self.assertPasses()
+
+    def test_status_line_inside_fence_ignored(self):
+        self.write(
+            self.DIR + "XX-UC01-一.md",
+            "# 一\n\n" + self.GOAL + "```\n確認狀態：已確認\n```\n\n## 未決問題\n",
+        )
+        self.assertPasses()
+
+    def test_half_width_colon_and_bullet(self):
+        self.write(
+            self.DIR + "XX-UC01-一.md",
+            "# 一\n\n" + self.GOAL + "* 確認狀態 : 已確認\n\n## 主流程\n\n1. 未定\n",
+        )
+        self.assertFailsWith("內文有「未定」：")
+
+    def test_each_file_reported(self):
+        a = self.fixture("XX-UC01-已確認有未決一節.md")
+        b = self.fixture("XX-UC02-已確認內文未定.md")
+        self.fixture("XX-UC04-已確認乾淨.md")
+        out = self.assertFailsWith(a, b)
+        self.assertNotIn("XX-UC04", out)
+
+    def test_other_names_not_checked(self):
+        text = "# 一\n\n確認狀態：已確認\n\n## 未決問題\n"
+        self.write(self.DIR + "README.md", text)
+        self.write(self.DIR + "BE-UC03.md", text)
+        self.assertPasses()
 
     def test_no_use_case_dir_passes(self):
         self.assertFalse(os.path.isdir(os.path.join(self.root, self.DIR)))

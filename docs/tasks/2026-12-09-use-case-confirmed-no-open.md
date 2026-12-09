@@ -55,3 +55,9 @@ authorized: 「要」（2026-12-09，回答開工前要齊的條件與「dev-che
 
 ## 進度
 - 23:05 session-window：派出 backend-use-case-confirmed-no-open
+- 23:07 backend-use-case-confirmed-no-open：完成。`checks/project_skeleton.py` 加 `check_use_case_confirmed_open` 掛進 `check()`；範例檔六份在 `tests/fixtures/use-case-confirmed-open/`（三紅三過）；README 補說明
+  - 暫定：「確認狀態：」行認全檔 fence 外第一行，不限檔頭（faninsights 已確認的五份都把這行寫在「## 例外流程」一節，只認檔頭會一份都認不出來）；「未定」照單子只查第一個 `## ` 之後，跳過確認狀態那行本身。已回報協調，要改成只認檔頭再改
+  - 驗收 1：六份範例檔各一條測試，壞的訊息含檔案與行號，好的無輸出，綠
+  - 驗收 2：`pre-commit try-repo` 對 faninsights origin/main（9d9497d）跑 project-skeleton：Passed（已確認的 PJ-UC01～04、PR-UC04 都認得）；在 PJ-UC01 末尾加「## 未決問題」再跑：紅，印「已確認的 use case 還有未決問題一節：docs/product/use-cases/PJ-UC01-註冊項目.md:79」
+  - 驗收 3：`python -m unittest discover -s tests -t .` 204 個綠；ruff 沒有新增問題（剩下的都是既有的）
+  - diff 審查：風險低，不開
