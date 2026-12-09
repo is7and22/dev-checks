@@ -118,6 +118,13 @@ GHERKIN_KEYWORDS = (
 DOCSTRING = re.compile(r"^(\"\"\"|```)")
 USE_CASE_TAG = re.compile(r"^@[A-Z]+-UC[0-9]+$")
 
+# use case 檔頭（第一個 `## ` 之前）要有「- 目標層級：使用者目標（理由）」。只查格式，不判斷理由
+USE_CASE_FILE = re.compile(r"^[A-Z]+-UC[0-9]+-.+\.md$")
+H2 = re.compile(r"^ {0,3}##(\s|$)")
+GOAL_LEVEL = re.compile(r"^ {0,3}[-*]\s+目標層級\s*[：:]\s*(.*?)\s*$")
+GOAL_LEVEL_VALUE = "使用者目標"
+GOAL_LEVEL_EXAMPLE = "- 目標層級：使用者目標（理由）"
+
 
 class Report:
     def __init__(self):
@@ -467,6 +474,59 @@ def check_use_case_tags(root, report):
                 report.error("use case 不存在：@{}（{}:{}）".format(code, rel, at))
 
 
+def header_lines(text):
+    """回傳第一個 `## ` 之前、code fence 以外的行。"""
+    lines = []
+    in_fence = False
+    for line in text.lstrip("\ufeff").splitlines():
+        if FENCE.match(line):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        if H2.match(line):
+            break
+        lines.append(line)
+    return lines
+
+
+def goal_level_problem(rel, text):
+    """回傳目標層級行哪裡不對；格式對回傳 None。只看格式，不判斷理由寫得對不對。"""
+    value = None
+    for line in header_lines(text):
+        m = GOAL_LEVEL.match(line)
+        if m:
+            value = m.group(1)
+            break
+    if value is None:
+        return "缺目標層級：{}，在檔頭（第一個 ## 之前）加一行『{}』".format(rel, GOAL_LEVEL_EXAMPLE)
+    if not value.startswith(GOAL_LEVEL_VALUE):
+        return "目標層級要寫「{}」開頭：{}（寫的是「{}」）".format(GOAL_LEVEL_VALUE, rel, value)
+    rest = value[len(GOAL_LEVEL_VALUE):].strip()
+    if not (rest.startswith("（") and rest.endswith("）")):
+        return "目標層級要在「{}」後面用全形括號寫理由：{}（寫的是「{}」）".format(
+            GOAL_LEVEL_VALUE, rel, value
+        )
+    if not rest[1:-1].strip():
+        return "目標層級的理由是空的：{}（寫的是「{}」）".format(rel, value)
+    return None
+
+
+def check_use_case_goal_level(root, report):
+    """docs/product/use-cases/ 裡檔名 <編號>-<名稱>.md 的每份，檔頭要有目標層級行。"""
+    use_cases_dir = os.path.join(root, USE_CASES)
+    if not os.path.isdir(use_cases_dir):
+        return
+    for name in sorted(os.listdir(use_cases_dir)):
+        path = os.path.join(use_cases_dir, name)
+        if not USE_CASE_FILE.match(name) or not os.path.isfile(path):
+            continue
+        with open(path, encoding="utf-8", errors="replace") as f:
+            problem = goal_level_problem("{}/{}".format(USE_CASES, name), f.read())
+        if problem:
+            report.error(problem)
+
+
 def environment_keys(env):
     """回傳 (有值的鍵, 只寫鍵沒給值的鍵)。mapping 與 KEY=value 清單兩種寫法都認。
 
@@ -549,6 +609,7 @@ def check(root):
 
     if "contracts" in optional:
         check_use_case_tags(root, report)
+    check_use_case_goal_level(root, report)
 
     lines = readme_lines(root)
     if lines is not None:

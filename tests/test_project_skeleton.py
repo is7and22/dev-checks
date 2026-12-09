@@ -9,6 +9,8 @@ from unittest import mock
 
 from checks import project_skeleton
 
+FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "use-case-goal-level")
+
 GIT_ENV = dict(
     {k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
     GIT_AUTHOR_NAME="test",
@@ -725,7 +727,7 @@ class UseCaseTagTest(SkeletonTestCase):
         self.use_case("AC-UC02-登入.md")
 
     def use_case(self, name):
-        self.write("docs/product/use-cases/" + name, "# use case\n")
+        self.write("docs/product/use-cases/" + name, "# use case\n\n- 目標層級：使用者目標（做完）\n")
 
     def feature(self, rel, text):
         self.write(rel, text)
@@ -877,6 +879,97 @@ class UseCaseTagTest(SkeletonTestCase):
         self.write("project-skeleton.toml", "optional = []\n")
         self.feature("e2e/a.feature", "Feature: 登入\n  Scenario: 一\n    Given x\n")
         self.assertPasses()
+
+class UseCaseGoalLevelTest(SkeletonTestCase):
+    """docs/product/use-cases/ 的每份 use case，檔頭要有「- 目標層級：使用者目標（理由）」。"""
+
+    DIR = "docs/product/use-cases/"
+
+    def fixture(self, name):
+        with open(os.path.join(FIXTURES, name), encoding="utf-8") as f:
+            self.write(self.DIR + name, f.read())
+        return self.DIR + name
+
+    # 範例檔：會紅
+
+    def test_missing_line(self):
+        rel = self.fixture("XX-UC02-沒有這行.md")
+        self.assertFailsWith("缺目標層級：{}，在檔頭".format(rel))
+
+    def test_blank_reason(self):
+        rel = self.fixture("XX-UC03-理由空白.md")
+        self.assertFailsWith("目標層級的理由是空的：{}".format(rel))
+
+    def test_sub_function(self):
+        rel = self.fixture("XX-UC04-寫成子功能.md")
+        self.assertFailsWith("目標層級要寫「使用者目標」開頭：{}（寫的是「子功能（".format(rel))
+
+    def test_line_after_first_h2_does_not_count(self):
+        rel = self.fixture("XX-UC05-寫在主流程段.md")
+        self.assertFailsWith("缺目標層級：{}".format(rel))
+
+    def test_no_parentheses(self):
+        rel = self.fixture("XX-UC06-沒有括號.md")
+        self.assertFailsWith("目標層級要在「使用者目標」後面用全形括號寫理由：{}".format(rel))
+
+    # 範例檔：會過
+
+    def test_good(self):
+        self.fixture("XX-UC01-寫對.md")
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_half_width_colon(self):
+        self.fixture("XX-UC07-半形冒號.md")
+        self.assertPasses()
+
+    def test_every_fixture_classified(self):
+        # 新增範例檔要歸到會紅或會過，不然它沒被測到
+        names = set(os.listdir(FIXTURES))
+        self.assertEqual(names, {
+            "XX-UC01-寫對.md", "XX-UC02-沒有這行.md", "XX-UC03-理由空白.md",
+            "XX-UC04-寫成子功能.md", "XX-UC05-寫在主流程段.md", "XX-UC06-沒有括號.md",
+            "XX-UC07-半形冒號.md",
+        })
+
+    # 其他邊界
+
+    def test_full_width_space_reason(self):
+        self.write(self.DIR + "XX-UC01-一.md", "# 一\n\n- 目標層級：使用者目標（\u3000）\n")
+        self.assertFailsWith("目標層級的理由是空的：")
+
+    def test_half_width_parentheses(self):
+        self.write(self.DIR + "XX-UC01-一.md", "# 一\n\n- 目標層級：使用者目標(做完)\n")
+        self.assertFailsWith("用全形括號寫理由：")
+
+    def test_each_file_reported(self):
+        self.fixture("XX-UC01-寫對.md")
+        a = self.fixture("XX-UC02-沒有這行.md")
+        b = self.fixture("XX-UC03-理由空白.md")
+        out = self.assertFailsWith(a, b)
+        self.assertNotIn("XX-UC01", out)
+
+    def test_readme_and_other_names_not_checked(self):
+        self.write(self.DIR + "README.md", "# use case 說明\n")
+        self.write(self.DIR + "BE-UC03.md", "# 沒有名稱的不查\n")
+        self.write(self.DIR + "notes.md", "# 筆記\n")
+        self.assertPasses()
+
+    def test_heading_inside_fence_does_not_end_header(self):
+        self.write(
+            self.DIR + "XX-UC01-一.md",
+            "# 一\n\n```\n## 不是標題\n```\n- 目標層級：使用者目標（做完）\n",
+        )
+        self.assertPasses()
+
+    def test_checked_without_contracts_declared(self):
+        # 只看目錄在不在，不看宣告
+        self.write(self.DIR + "XX-UC01-一.md", "# 一\n")
+        self.assertFailsWith("缺目標層級：")
+
+    def test_no_use_case_dir_passes(self):
+        self.assertFalse(os.path.isdir(os.path.join(self.root, self.DIR)))
+        self.assertPasses()
+
 
 if __name__ == "__main__":
     unittest.main()
