@@ -1,3 +1,10 @@
+---
+type: ticket
+status: dispatched
+session: backend-use-case-goal-level
+repo: dev-checks
+dispatched_at: 2026-12-09T22:23:07
+---
 # project-skeleton：每份 use case 要有「目標層級：」行
 
 主題歸：dave-99（協調 session 名稱，回報與提問用 SendMessage 傳給它）
@@ -50,3 +57,4 @@ authorized: 「要」（2026-12-09，回答「讓機器擋『有沒有答』，�
 - 發現非改既有檢查不可，停下來回報
 
 ## 進度
+- 22:23 session-window：派出 backend-use-case-goal-level
