@@ -1,9 +1,11 @@
 ---
 type: ticket
-status: dispatched
+status: closed
 session: backend-use-case-goal-level
 repo: dev-checks
 dispatched_at: 2026-12-09T22:23:07
+closed_at: 2026-12-09T22:25:46
+closed_sha: 13d7908
 ---
 # project-skeleton：每份 use case 要有「目標層級：」行
 
@@ -63,3 +65,4 @@ authorized: 「要」（2026-12-09，回答「讓機器擋『有沒有答』，�
   - 驗收 3：faninsights main 5706a5c 的 clone 上 `pre-commit try-repo <本分支> project-skeleton --all-files` → Passed；刪掉 AC-UC02 的目標層級行再跑 → exit 1，「缺目標層級：docs/product/use-cases/AC-UC02-建立帳號.md，在檔頭（第一個 ## 之前）加一行『- 目標層級：使用者目標（理由）』」
   - 驗收 4：`python -m unittest discover -s tests -t .` 191 個綠
   - diff 審查：風險低，不做
+- 22:25 session-window：結案 backend-use-case-goal-level @ 13d7908
