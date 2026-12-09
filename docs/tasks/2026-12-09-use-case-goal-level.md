@@ -58,3 +58,8 @@ authorized: 「要」（2026-12-09，回答「讓機器擋『有沒有答』，�
 
 ## 進度
 - 22:23 session-window：派出 backend-use-case-goal-level
+- 22:25 backend-use-case-goal-level：完成。`checks/project_skeleton.py` 加 `check_use_case_goal_level`，掛在 `check()` 裡、不看宣告，有 `docs/product/use-cases/` 就查；只認檔頭（第一個 `## ` 之前、fence 外）、檔名 `<大寫字母>-UC<數字>-<名稱>.md`。範例檔 `tests/fixtures/use-case-goal-level/`：會紅 4 份（沒有這行、理由空白、寫成子功能、寫在主流程段），沒有括號 1 份，會過 2 份（含半形冒號）；另測全形空白理由、半形括號、README 與不合檔名的不查。既有 `UseCaseTagTest` 的 use case 範例內容補上目標層級行（原本只有標題，加了新檢查會紅），測的東西沒變
+  - 驗收 1、2：`UseCaseGoalLevelTest` 各案例綠；訊息含檔案路徑與哪裡不對（例「目標層級的理由是空的：docs/product/use-cases/XX-UC03-理由空白.md（寫的是「使用者目標（ ）」）」）
+  - 驗收 3：faninsights main 5706a5c 的 clone 上 `pre-commit try-repo <本分支> project-skeleton --all-files` → Passed；刪掉 AC-UC02 的目標層級行再跑 → exit 1，「缺目標層級：docs/product/use-cases/AC-UC02-建立帳號.md，在檔頭（第一個 ## 之前）加一行『- 目標層級：使用者目標（理由）』」
+  - 驗收 4：`python -m unittest discover -s tests -t .` 191 個綠
+  - diff 審查：風險低，不做
