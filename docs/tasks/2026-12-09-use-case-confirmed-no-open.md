@@ -1,3 +1,11 @@
+---
+type: ticket
+status: dispatched
+session: backend-use-case-confirmed-no-open
+repo: dev-checks
+maps_to: [賦能]
+dispatched_at: 2026-12-09T23:05:13
+---
 # project-skeleton：標「已確認」的 use case 不能還有未決問題
 
 主題歸：dave-99（協調 session 名稱，回報與提問用 SendMessage 傳給它）
@@ -46,3 +54,4 @@ authorized: 「要」（2026-12-09，回答開工前要齊的條件與「dev-che
 - 發現非改既有檢查不可，停下來回報
 
 ## 進度
+- 23:05 session-window：派出 backend-use-case-confirmed-no-open
