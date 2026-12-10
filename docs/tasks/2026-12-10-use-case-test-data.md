@@ -1,9 +1,10 @@
 ---
 type: ticket
-status: open
+status: dispatched
 session: backend-dc-use-case-test-data
 repo: dev-checks
 maps_to: [賦能]
+dispatched_at: 2026-12-10T18:16:35
 ---
 # project-skeleton：標「已確認」的 use case 要有「測試資料」一節
 
@@ -41,3 +42,4 @@ authorized: 「好.要確保使用者地圖有設計數據.」（2026-12-10 18:1
 - 不打 tag
 
 ## 進度
+- 18:16 session-window：派出 backend-dc-use-case-test-data
