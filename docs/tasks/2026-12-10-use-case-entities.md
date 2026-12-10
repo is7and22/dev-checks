@@ -67,3 +67,8 @@ authorized: 「要. 建立領域模型要用哪一個skill?storymap?」（2026-1
     | AC-UC02、QA-UC01、QA-UC02 | 沒有確認狀態行 | 白名單不查；要不要規定每份都有，協調決定 |
 
   - healthy：這台機器上找不到 repo（`~/projects`、`~/worktrees` 沒有，只在別的筆記看到它部署在遠端主機），所以沒掃
+- 18:33 backend-dc-use-case-entities：協調決定每份 use case 都要有確認狀態行，已加。code fence 外沒有這一行的檔印「缺確認狀態：<檔>（code fence 外加一行「- 確認狀態：未確認」，值用「已確認」或「未確認」開頭）」
+  - 既有測試沒有確認狀態行的 use case 補「確認狀態：未確認」：goal-level 範例檔 7 份補在檔尾（原斷言的行號不動）、UseCaseTagTest 的 `use_case` 與 `test_heading_inside_fence_does_not_end_header` 的檔頭補一行。兩個 `test_status_line_inside_fence_ignored` 在 fence 後補一行未確認，原本驗的「fence 裡的已確認不算」不變
+  - 白名單測試 `test_no_status_line_not_checked` 改成 `test_no_status_line_fails`；`test_line_inside_fence_ignored` 改成驗「缺確認狀態」而不是驗值
+  - 242 個測試綠，ruff 綠
+  - faninsights main 會多紅三份：AC-UC02、QA-UC01、QA-UC02 缺確認狀態

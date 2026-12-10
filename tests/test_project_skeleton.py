@@ -738,7 +738,7 @@ class UseCaseTagTest(SkeletonTestCase):
         self.use_case("AC-UC02-登入.md")
 
     def use_case(self, name):
-        self.write("docs/product/use-cases/" + name, "# use case\n\n- 目標層級：使用者目標（做完）\n")
+        self.write("docs/product/use-cases/" + name, "# use case\n\n- 目標層級：使用者目標（做完）\n- 確認狀態：未確認\n")
 
     def feature(self, rel, text):
         self.write(rel, text)
@@ -968,7 +968,7 @@ class UseCaseGoalLevelTest(SkeletonTestCase):
     def test_heading_inside_fence_does_not_end_header(self):
         self.write(
             self.DIR + "XX-UC01-一.md",
-            "# 一\n\n```\n## 不是標題\n```\n- 目標層級：使用者目標（做完）\n",
+            "# 一\n\n```\n## 不是標題\n```\n- 目標層級：使用者目標（做完）\n- 確認狀態：未確認\n",
         )
         self.assertPasses()
 
@@ -1058,7 +1058,7 @@ class UseCaseConfirmedOpenTest(SkeletonTestCase):
     def test_status_line_inside_fence_ignored(self):
         self.write(
             self.DIR + "XX-UC01-一.md",
-            "# 一\n\n" + self.GOAL + "```\n確認狀態：已確認\n```\n\n## 未決問題\n",
+            "# 一\n\n" + self.GOAL + "```\n確認狀態：已確認\n```\n確認狀態：未確認\n\n## 未決問題\n",
         )
         self.assertPasses()
 
@@ -1150,7 +1150,7 @@ class UseCaseConfirmedTestDataTest(SkeletonTestCase):
         self.assertFailsWith("測試資料一節是空的：")
 
     def test_status_line_inside_fence_ignored(self):
-        self.write(self.DIR + "XX-UC01-一.md", "# 一\n\n- 目標層級：使用者目標（做完）\n```\n確認狀態：已確認\n```\n")
+        self.write(self.DIR + "XX-UC01-一.md", "# 一\n\n- 目標層級：使用者目標（做完）\n```\n確認狀態：已確認\n```\n確認狀態：未確認\n")
         self.assertPasses()
 
     def test_each_file_reported(self):
@@ -1331,9 +1331,11 @@ class UseCaseStatusValueTest(SkeletonTestCase):
         out = self.assertFailsWith("（寫的是「{}…」）".format(value[:30]))
         self.assertNotIn(value, out)
 
-    def test_no_status_line_not_checked(self):
-        self.use_case("")
-        self.assertPasses()
+    def test_no_status_line_fails(self):
+        rel = self.use_case("")
+        self.assertFailsWith(
+            "缺確認狀態：{}（code fence 外加一行「- 確認狀態：未確認」，值用「已確認」或「未確認」開頭）".format(rel)
+        )
 
     def test_only_first_line_counts(self):
         # 第一行決定，後面的確認狀態行不查（同已確認檢查的認法）
@@ -1341,8 +1343,9 @@ class UseCaseStatusValueTest(SkeletonTestCase):
         self.assertPasses()
 
     def test_line_inside_fence_ignored(self):
-        self.use_case("```\n確認狀態：內容已確認\n```")
-        self.assertPasses()
+        rel = self.use_case("```\n確認狀態：內容已確認\n```")
+        out = self.assertFailsWith("缺確認狀態：{}".format(rel))
+        self.assertNotIn("寫的是", out)
 
     def test_each_file_reported(self):
         a = self.use_case("確認狀態：內容已確認", "XX-UC01-一.md")

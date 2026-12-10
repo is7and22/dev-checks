@@ -570,9 +570,13 @@ def confirmed_status_at(lines):
 
 
 def status_value_problem(rel, text):
-    """確認狀態行的值不是白名單裡的開頭，回傳一行；沒有這行或值對回傳 None。"""
+    """沒有確認狀態行、或值不是白名單裡的開頭，回傳一行；值對回傳 None。"""
     i, value = status_line(text.lstrip("\ufeff").splitlines())
-    if value is None or value.startswith(STATUS_VALUES):
+    if value is None:
+        return "缺確認狀態：{}（code fence 外加一行「- 確認狀態：{}」，值用「{}」開頭）".format(
+            rel, STATUS_VALUES[1], "」或「".join(STATUS_VALUES)
+        )
+    if value.startswith(STATUS_VALUES):
         return None
     shown = value if len(value) <= STATUS_SHOWN else value[:STATUS_SHOWN] + "…"
     return "確認狀態要寫「{}」開頭：{}:{}（寫的是「{}」）".format(
@@ -581,7 +585,7 @@ def status_value_problem(rel, text):
 
 
 def check_use_case_status_value(root, report):
-    """docs/product/use-cases/ 裡檔名 <編號>-<名稱>.md 的確認狀態行，值只能是白名單開頭。"""
+    """docs/product/use-cases/ 裡檔名 <編號>-<名稱>.md 的每份都要有確認狀態行，值只能是白名單開頭。"""
     use_cases_dir = os.path.join(root, USE_CASES)
     if not os.path.isdir(use_cases_dir):
         return
