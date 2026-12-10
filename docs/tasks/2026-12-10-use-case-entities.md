@@ -1,10 +1,12 @@
 ---
 type: ticket
-status: dispatched
+status: closed
 session: backend-dc-use-case-entities
 repo: dev-checks
 maps_to: [賦能]
 dispatched_at: 2026-12-10T18:24:47
+closed_at: 2026-12-10T18:33:25
+closed_sha: 68abc32
 ---
 # project-skeleton：已確認的 use case 要有「動到的實體與規則」一行，實體要在 domain-model.md
 
@@ -72,3 +74,4 @@ authorized: 「要. 建立領域模型要用哪一個skill?storymap?」（2026-1
   - 白名單測試 `test_no_status_line_not_checked` 改成 `test_no_status_line_fails`；`test_line_inside_fence_ignored` 改成驗「缺確認狀態」而不是驗值
   - 242 個測試綠，ruff 綠
   - faninsights main 會多紅三份：AC-UC02、QA-UC01、QA-UC02 缺確認狀態
+- 18:33 session-window：結案 backend-dc-use-case-entities @ 68abc32
