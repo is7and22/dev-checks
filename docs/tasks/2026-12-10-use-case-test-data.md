@@ -1,0 +1,43 @@
+---
+type: ticket
+status: open
+session: backend-dc-use-case-test-data
+repo: dev-checks
+maps_to: [賦能]
+---
+# project-skeleton：標「已確認」的 use case 要有「測試資料」一節
+
+主題歸：dave-99（協調 session 名稱，回報與提問用 SendMessage 傳給它）
+角色：backend
+範圍：`checks/project_skeleton.py` 加一條檢查、`tests/test_project_skeleton.py`、故意寫壞的範例檔、README 的 project-skeleton 一節
+對應：賦能（開發者工具，使用者看不到）
+風險：低（只加一條格式檢查，不改既有檢查）
+
+## 一句話
+
+use case 標「已確認」就可以開工，所以驗收要用的資料也要先設計好。標「已確認」的 use case 一定要有「## 測試資料」一節，而且這一節不是空的；沒有就擋下 commit，訊息說出是哪份檔案，並寫明這一節要寫什麼（主流程與每個例外流程用到的資料、由哪支腳本建、建在哪個環境）。
+
+authorized: 「好.要確保使用者地圖有設計數據.」（2026-12-10 18:15，使用者問派工前有沒有先建地圖與設計數據之後）
+範圍解讀（可駁回）：放進 project-skeleton，跟「已確認不能有未決問題」同一處，認「確認狀態：」行的方式照那條（`check_use_case_confirmed_open`）；不檢查表格內容對不對
+
+實際路徑：項目 pre-commit → project-skeleton → `docs/product/use-cases/*.md`
+寫入端：無
+驗收分派：執行者自驗
+手冊：不適用（開發者工具）
+資源：手機 無；頻道 無；併主幹 自己的分支併 main；閘門 無；等 無
+
+## 驗收
+
+1. 範例檔：已確認而沒有這一節（紅）、已確認而這一節是空的（紅）、已確認而且有內容（過）、未確認而沒有這一節（過）
+2. 測試綠，README 補上說明
+
+## 最容易漏的地方
+
+- faninsights 現在已確認的 use case 都還沒有這一節，正在另一張單補；這條上了 tag 之後，faninsights 升版前要先補完，所以不要打 tag（打 tag 由協調決定）
+
+## 不要做
+
+- 不改既有檢查的行為
+- 不打 tag
+
+## 進度
