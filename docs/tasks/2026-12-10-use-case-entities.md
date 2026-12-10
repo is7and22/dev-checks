@@ -1,9 +1,10 @@
 ---
 type: ticket
-status: open
+status: dispatched
 session: backend-dc-use-case-entities
 repo: dev-checks
 maps_to: [賦能]
+dispatched_at: 2026-12-10T18:24:47
 ---
 # project-skeleton：已確認的 use case 要有「動到的實體與規則」一行，實體要在 domain-model.md
 
@@ -41,3 +42,4 @@ authorized: 「要. 建立領域模型要用哪一個skill?storymap?」（2026-1
 - 不打 tag
 
 ## 進度
+- 18:24 session-window：派出 backend-dc-use-case-entities
