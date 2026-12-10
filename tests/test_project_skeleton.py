@@ -16,6 +16,11 @@ CONFIRMED_FIXTURES = os.path.join(
 TEST_DATA_FIXTURES = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "fixtures", "use-case-test-data"
 )
+ENTITIES_FIXTURES = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "fixtures", "use-case-entities"
+)
+# 已確認的 use case 引用的實體要在領域模型；前面幾組測試的範例檔都只引用「帳號」
+ACCOUNT_MODEL = "# 領域模型\n\n## 帳號\n\n- 狀態：啟用、停用\n"
 
 GIT_ENV = dict(
     {k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
@@ -983,6 +988,10 @@ class UseCaseConfirmedOpenTest(SkeletonTestCase):
     DIR = "docs/product/use-cases/"
     GOAL = "- 目標層級：使用者目標（做完）\n"
 
+    def setUp(self):
+        super().setUp()
+        self.write("docs/product/domain-model.md", ACCOUNT_MODEL)
+
     def fixture(self, name):
         with open(os.path.join(CONFIRMED_FIXTURES, name), encoding="utf-8") as f:
             self.write(self.DIR + name, f.read())
@@ -1076,8 +1085,12 @@ class UseCaseConfirmedTestDataTest(SkeletonTestCase):
     """「確認狀態：已確認」的 use case 要有「## 測試資料」一節，而且不是空的。"""
 
     DIR = "docs/product/use-cases/"
-    HEAD = "# 一\n\n- 目標層級：使用者目標（做完）\n- 確認狀態：已確認\n\n## 主流程\n\n1. 做事\n"
+    HEAD = "# 一\n\n- 目標層級：使用者目標（做完）\n- 確認狀態：已確認\n- 動到的實體與規則：帳號\n\n## 主流程\n\n1. 做事\n"
     HINT = "寫主流程與每個例外流程用到的資料、由哪支腳本建、建在哪個環境"
+
+    def setUp(self):
+        super().setUp()
+        self.write("docs/product/domain-model.md", ACCOUNT_MODEL)
 
     def fixture(self, name):
         with open(os.path.join(TEST_DATA_FIXTURES, name), encoding="utf-8") as f:
@@ -1148,6 +1161,131 @@ class UseCaseConfirmedTestDataTest(SkeletonTestCase):
 
     def test_no_use_case_dir_passes(self):
         self.assertFalse(os.path.isdir(os.path.join(self.root, self.DIR)))
+        self.assertPasses()
+
+
+class UseCaseEntitiesTest(SkeletonTestCase):
+    """「確認狀態：已確認」的 use case 要有「動到的實體與規則：」一行，列的實體都在 domain-model.md。"""
+
+    DIR = "docs/product/use-cases/"
+    MODEL = "docs/product/domain-model.md"
+    HEAD = "# 一\n\n- 目標層級：使用者目標（做完）\n- 確認狀態：已確認\n"
+    TAIL = "\n## 主流程\n\n1. 做事\n\n## 測試資料\n\n- 帳號一個\n"
+
+    def fixture(self, name, rel=None):
+        with open(os.path.join(ENTITIES_FIXTURES, name), encoding="utf-8") as f:
+            self.write(rel or self.DIR + name, f.read())
+        return rel or self.DIR + name
+
+    def model(self):
+        self.fixture("domain-model.md", self.MODEL)
+
+    def use_case(self, line):
+        self.write(self.DIR + "XX-UC01-一.md", self.HEAD + line + self.TAIL)
+        return self.DIR + "XX-UC01-一.md"
+
+    # 範例檔：會紅
+
+    def test_missing_line(self):
+        self.model()
+        rel = self.fixture("XX-UC01-已確認缺實體一行.md")
+        self.assertFailsWith(
+            "已確認的 use case 缺動到的實體一行：{}（加一行「- 動到的實體與規則：項目、工作項目、R-012」，"
+            "實體用 docs/product/domain-model.md 的 ## 標題）".format(rel)
+        )
+
+    def test_unknown_entity(self):
+        # 規則編號不當實體；括號裡的頓號不切；標題「工作項目（Project 的一列）」寫「工作項目」也認
+        self.model()
+        rel = self.fixture("XX-UC02-已確認引用模型沒有的實體.md")
+        out = self.assertFailsWith(
+            "use case 引用的實體不在領域模型：{}:5 的「報表」（docs/product/domain-model.md 有："
+            "帳號、項目、工作項目（Project 的一列））".format(rel)
+        )
+        self.assertEqual(out.count("不在領域模型"), 1, out)
+
+    def test_no_domain_model(self):
+        rel = self.fixture("XX-UC03-已確認實體都在模型.md")
+        out = self.assertFailsWith("缺：docs/product/domain-model.md（", rel)
+        self.assertNotIn("不在領域模型", out)
+
+    # 範例檔：會過
+
+    def test_all_entities_in_model(self):
+        self.model()
+        self.fixture("XX-UC03-已確認實體都在模型.md")
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_unconfirmed_without_line(self):
+        self.fixture("XX-UC04-未確認缺實體一行.md")
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_every_fixture_classified(self):
+        self.assertEqual(set(os.listdir(ENTITIES_FIXTURES)), {
+            "domain-model.md",
+            "XX-UC01-已確認缺實體一行.md", "XX-UC02-已確認引用模型沒有的實體.md",
+            "XX-UC03-已確認實體都在模型.md", "XX-UC04-未確認缺實體一行.md",
+        })
+
+    # 其他邊界
+
+    def test_empty_line(self):
+        self.model()
+        rel = self.use_case("- 動到的實體與規則：  \n")
+        self.assertFailsWith("已確認的 use case 動到的實體一行是空的：{}:5（".format(rel))
+
+    def test_separators_and_backticks(self):
+        self.model()
+        self.use_case("動到的實體與規則: `帳號`,項目；工作項目;AIDE-R-024\n")
+        self.assertPasses()
+
+    def test_rules_only_passes(self):
+        self.model()
+        self.use_case("- 動到的實體與規則：R-001、AIDE-R-002\n")
+        self.assertPasses()
+
+    def test_rule_like_but_not_rule_is_entity(self):
+        self.model()
+        self.use_case("- 動到的實體與規則：R-、r-001\n")
+        out = self.assertFailsWith("的「R-」", "的「r-001」")
+        self.assertEqual(out.count("不在領域模型"), 2, out)
+
+    def test_line_inside_fence_ignored(self):
+        self.model()
+        self.use_case("```\n動到的實體與規則：帳號\n```\n")
+        self.assertFailsWith("缺動到的實體一行：")
+
+    def test_line_in_section_counts(self):
+        self.model()
+        self.write(self.DIR + "XX-UC01-一.md", self.HEAD + self.TAIL + "\n動到的實體與規則：帳號\n")
+        self.assertPasses()
+
+    def test_model_heading_inside_fence_ignored(self):
+        self.write(self.MODEL, "# 模型\n\n```\n## 帳號\n```\n")
+        rel = self.use_case("- 動到的實體與規則：帳號\n")
+        self.assertFailsWith("{}:5 的「帳號」（docs/product/domain-model.md 有：沒有任何 ## 標題）".format(rel))
+
+    def test_h3_in_model_not_entity(self):
+        self.write(self.MODEL, "# 模型\n\n## 帳號\n\n### 狀態\n")
+        self.use_case("- 動到的實體與規則：狀態\n")
+        self.assertFailsWith("的「狀態」")
+
+    def test_no_confirmed_use_case_no_model_needed(self):
+        self.fixture("XX-UC04-未確認缺實體一行.md")
+        self.assertFalse(os.path.exists(os.path.join(self.root, self.MODEL)))
+        self.assertPasses()
+
+    def test_each_file_reported(self):
+        self.model()
+        a = self.fixture("XX-UC01-已確認缺實體一行.md")
+        b = self.fixture("XX-UC02-已確認引用模型沒有的實體.md")
+        self.fixture("XX-UC03-已確認實體都在模型.md")
+        out = self.assertFailsWith(a, b)
+        self.assertNotIn("XX-UC03", out)
+
+    def test_other_names_not_checked(self):
+        self.write(self.DIR + "README.md", self.HEAD + self.TAIL)
+        self.write(self.DIR + "BE-UC03.md", self.HEAD + self.TAIL)
         self.assertPasses()
 
 

@@ -55,6 +55,7 @@ INFRA_KIT = "vendor/infra-kit"
 ACCEPTANCE_DOCS = "vendor/acceptance-docs"
 STORY_MAP = "docs/product/story-map.md"
 USE_CASES = "docs/product/use-cases"
+DOMAIN_MODEL = "docs/product/domain-model.md"
 
 # 選配名 → (路徑, 種類, 放什麼)；種類 submodule 另查釘 tag
 OPTIONAL = {
@@ -134,6 +135,14 @@ TEST_DATA_SECTION = re.compile(r"^ {0,3}##\s+測試資料\s*#*\s*$")
 # 一節到下一個 `# ` 或 `## ` 為止；`### ` 以下的小標題算在節裡，但小標題本身不算內容
 SECTION_END = re.compile(r"^ {0,3}#{1,2}(\s|$)")
 TEST_DATA_HINT = "寫主流程與每個例外流程用到的資料、由哪支腳本建、建在哪個環境"
+# 已確認的 use case 要有「動到的實體與規則：」一行，列的實體都要是領域模型裡的一節（`## ` 標題）
+ENTITIES_LINE = re.compile(r"^ {0,3}(?:[-*]\s+)?動到的實體與規則\s*[：:]\s*(.*?)\s*$")
+ENTITIES_EXAMPLE = "- 動到的實體與規則：項目、工作項目、R-012"
+# 頓號、逗號、分號分隔；括號裡的分隔符不算（例「工作項目（目標日、改期理由）」）
+ENTITY_SEPARATORS = "、，,；;"
+OPEN_PARENS, CLOSE_PARENS = "（(", "）)"
+# 規則編號不當實體：R-012、AIDE-R-024
+RULE_ID = re.compile(r"^(?:[A-Z]+-)*R-[0-9]+$")
 
 
 class Report:
@@ -641,6 +650,124 @@ def check_use_case_confirmed_test_data(root, report):
             report.error(problem)
 
 
+def split_entities(value):
+    """把「動到的實體與規則：」的值切成項目；括號裡的分隔符不切，項目去掉括號以後的說明與反引號。"""
+    items, buf, depth = [], [], 0
+    for ch in value + ENTITY_SEPARATORS[0]:
+        if ch in OPEN_PARENS:
+            depth += 1
+        elif ch in CLOSE_PARENS:
+            depth = max(depth - 1, 0)
+        elif ch in ENTITY_SEPARATORS and depth == 0:
+            item = "".join(buf)
+            for paren in OPEN_PARENS:
+                item = item.split(paren, 1)[0]
+            item = item.replace("`", "").strip()
+            if item:
+                items.append(item)
+            buf = []
+            continue
+        buf.append(ch)
+    return items
+
+
+def domain_model_entities(text):
+    """領域模型 fence 外每個 `## ` 標題是一個實體；標題寫成「名稱（說明）」時名稱本身也認。
+
+    回傳 (標題照出現順序, 認得的名稱集合)。
+    """
+    titles, names = [], set()
+    in_fence = False
+    for line in text.lstrip("\ufeff").splitlines():
+        if FENCE.match(line):
+            in_fence = not in_fence
+            continue
+        if in_fence or not H2.match(line):
+            continue
+        m = HEADING.match(line)
+        title = m.group(1).replace("`", "").strip() if m else ""
+        if not title:
+            continue
+        titles.append(title)
+        names.add(title)
+        short = title
+        for paren in OPEN_PARENS:
+            short = short.split(paren, 1)[0]
+        names.add(short.strip())
+    return titles, names
+
+
+def confirmed_entities(text):
+    """已確認的 use case 回傳 (行號從 0 起或 None, 列的實體)；未確認的回傳 None。
+
+    確認狀態行的認法同 confirmed_open_problems；「動到的實體與規則：」取 fence 外第一行，檔頭或某一節裡都認。
+    規則編號（R-、AIDE-R- 這類）不算實體。
+    """
+    lines = text.lstrip("\ufeff").splitlines()
+    if confirmed_status_at(lines) is None:
+        return None
+    in_fence = False
+    for i, line in enumerate(lines):
+        if FENCE.match(line):
+            in_fence = not in_fence
+            continue
+        if not in_fence:
+            m = ENTITIES_LINE.match(line)
+            if m:
+                return i, split_entities(m.group(1))
+    return None, []
+
+
+def check_use_case_entities(root, report):
+    """docs/product/use-cases/ 裡檔名 <編號>-<名稱>.md 且已確認的，要有「動到的實體與規則：」一行，
+    列的實體都要是 docs/product/domain-model.md 的一節。沒有已確認的 use case 就不查模型。"""
+    use_cases_dir = os.path.join(root, USE_CASES)
+    if not os.path.isdir(use_cases_dir):
+        return
+    found = []
+    for name in sorted(os.listdir(use_cases_dir)):
+        path = os.path.join(use_cases_dir, name)
+        if not USE_CASE_FILE.match(name) or not os.path.isfile(path):
+            continue
+        with open(path, encoding="utf-8", errors="replace") as f:
+            result = confirmed_entities(f.read())
+        if result is not None:
+            found.append(("{}/{}".format(USE_CASES, name), result))
+    if not found:
+        return
+
+    model_path = os.path.join(root, DOMAIN_MODEL)
+    titles = names = None
+    if os.path.isfile(model_path):
+        with open(model_path, encoding="utf-8", errors="replace") as f:
+            titles, names = domain_model_entities(f.read())
+    else:
+        report.missing(DOMAIN_MODEL, "領域模型，一個實體一節 `## `；已確認的 use case 引用的實體要在這裡：{}".format(
+            "、".join(rel for rel, _ in found)
+        ))
+
+    for rel, (line_at, items) in found:
+        if line_at is None:
+            report.error("已確認的 use case 缺動到的實體一行：{}（加一行「{}」，實體用 {} 的 ## 標題）".format(
+                rel, ENTITIES_EXAMPLE, DOMAIN_MODEL
+            ))
+            continue
+        if not items:
+            report.error("已確認的 use case 動到的實體一行是空的：{}:{}（照「{}」列出實體）".format(
+                rel, line_at + 1, ENTITIES_EXAMPLE
+            ))
+            continue
+        if names is None:
+            continue
+        have = "、".join(titles) if titles else "沒有任何 ## 標題"
+        for item in items:
+            if RULE_ID.match(item) or item in names:
+                continue
+            report.error("use case 引用的實體不在領域模型：{}:{} 的「{}」（{} 有：{}）".format(
+                rel, line_at + 1, item, DOMAIN_MODEL, have
+            ))
+
+
 def environment_keys(env):
     """回傳 (有值的鍵, 只寫鍵沒給值的鍵)。mapping 與 KEY=value 清單兩種寫法都認。
 
@@ -726,6 +853,7 @@ def check(root):
     check_use_case_goal_level(root, report)
     check_use_case_confirmed_open(root, report)
     check_use_case_confirmed_test_data(root, report)
+    check_use_case_entities(root, report)
 
     lines = readme_lines(root)
     if lines is not None:

@@ -10,7 +10,7 @@
 |---|---|---|
 | `ticket-format` | `docs/tasks/` 裡的派工單缺必要的行：「實際路徑：」「寫入端：」「驗收分派：」。檔名日期 2026-11-23 起（或檔名沒有日期）的單另要「最容易漏」一段或一行、「手冊：」，以及「範圍：」行含 backend／後端且內文含 OpenAPI、回傳或新欄位時的「舊版 app 相容：」 | 有 |
 | `forbidden-text` | repo 裡出現不該出現的字串，例如另一個 repo 的路徑或內部連結語法。字串由引用的項目用 `args` 給 | 有 |
-| `project-skeleton` | 項目骨架缺了或放錯地方。必要的檔與目錄、宣告了的選配、README 的「目錄」標題與驗收文件指標行、submodule 釘 tag、資料夾名只用英文、不蓋掉 dev 命名空間、feature 檔的 use case 標記、use case 的目標層級行、已確認的 use case 沒有未決問題且有測試資料、compose 自建服務的 `OTEL_SERVICE_NAME`；細節見下一節 | 有 |
+| `project-skeleton` | 項目骨架缺了或放錯地方。必要的檔與目錄、宣告了的選配、README 的「目錄」標題與驗收文件指標行、submodule 釘 tag、資料夾名只用英文、不蓋掉 dev 命名空間、feature 檔的 use case 標記、use case 的目標層級行、已確認的 use case 沒有未決問題、有測試資料、動到的實體都在領域模型、compose 自建服務的 `OTEL_SERVICE_NAME`；細節見下一節 | 有 |
 | `story-map-diagram` | `docs/product/story-map.md` 的故事地圖（`docs/product/story-map.svg`）與各 use case 檔的流程圖，跟功能表、角色地圖、use case 檔、feature 檔算出來的不同，或還沒產生；細節見下面 | 有 |
 | `commit-identity` | commit 的作者或提交者 email 不在允許清單，例如沒設 `user.email` 時 git 用的本機預設身分。清單由引用的項目用 `args` 給；細節見下面 | 有 |
 
@@ -79,6 +79,22 @@ use case 的目標層級：不論宣告什麼，有 `docs/product/use-cases/` �
 已確認的 use case 不能還有未決問題：同樣有 `docs/product/use-cases/` 就查，檔名格式同上。code fence 外第一行 `確認狀態：`（冒號全形半形都收，前面可以有 `- `；寫在檔頭或某一節裡都認）的值以「已確認」開頭的，有 `## 未決問題` 標題印「已確認的 use case 還有未決問題一節：<檔>:<行>」；第一個 `## ` 之後、code fence 外的內文有「未定」印「已確認的 use case 內文有「未定」：<檔>:<行>」，確認狀態那行本身不查。值不是「已確認」開頭（例「未確認」）或沒有這行的不查。不判斷未決問題的內容。
 
 已確認的 use case 要有測試資料：有 `docs/product/use-cases/` 就查，檔名格式與確認狀態行的認法同上。已確認的檔沒有 `## 測試資料` 標題（code fence 裡的不算）印「已確認的 use case 缺測試資料一節：<檔>（加「## 測試資料」，寫主流程與每個例外流程用到的資料、由哪支腳本建、建在哪個環境）」。這一節到下一個 `# ` 或 `## ` 標題為止，裡面只有空行或 `### ` 這類小標題時印「已確認的 use case 測試資料一節是空的：<檔>:<行>（…）」；表格、清單、code fence 都算有內容。不判斷內容對不對。
+
+已確認的 use case 動到的實體要在領域模型：有 `docs/product/use-cases/` 就查，檔名格式與確認狀態行的認法同上。寫法：
+
+```md
+<!-- docs/product/domain-model.md：一個實體一節 ## -->
+## 項目
+## 工作項目（Project 的一列）
+
+<!-- use case：檔頭或任一節，一行 -->
+- 動到的實體與規則：項目、工作項目（目標日、改期理由）、R-012、AIDE-R-024
+```
+
+- use case 取 code fence 外第一行 `動到的實體與規則：`，冒號全形半形都收，前面可以有 `- `。用頓號、逗號、分號分隔（全形半形都收），括號裡的不切；每項去掉括號以後的說明與反引號。`R-012`、`AIDE-R-024` 這類規則編號（`R-<數字>`，前面可以接大寫字母加 `-`）不當實體，只列規則編號也過
+- 領域模型取 code fence 外的每個 `## ` 標題當一個實體，`###` 以下不算。標題寫成「名稱（說明）」時，引用寫全名或括號前的名稱都認
+- 已確認的檔沒有這一行，印「已確認的 use case 缺動到的實體一行：<檔>（加一行「- 動到的實體與規則：項目、工作項目、R-012」，實體用 docs/product/domain-model.md 的 ## 標題）」；這一行沒寫東西，印「…動到的實體一行是空的：<檔>:<行>（…）」；列了模型沒有的實體，每個印一行「use case 引用的實體不在領域模型：<檔>:<行> 的「<實體>」（docs/product/domain-model.md 有：<標題清單>）」
+- 有已確認的 use case 而沒有 `docs/product/domain-model.md`，印「缺：docs/product/domain-model.md（…：<已確認的檔>）」。沒有已確認的 use case 就不查模型。未確認的檔不查這一行
 
 README 查兩件事。一是「目錄」標題在不在。二是宣告了 `acceptance-docs` 時，要有一行同時含「驗收文件」字樣與一個相對連結，且連結目標是存在的檔（目錄不算）；不用另開一節，例如：
 

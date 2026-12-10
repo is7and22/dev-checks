@@ -19,3 +19,5 @@ flowchart LR
 ## 測試資料
 
 - 主流程：一般帳號一個，`scripts/seed.py` 建在本機
+
+動到的實體與規則：帳號
