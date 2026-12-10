@@ -51,3 +51,19 @@ authorized: 「要. 建立領域模型要用哪一個skill?storymap?」（2026-1
   - 既有範例檔：上兩組已確認的 8 份在檔尾補「動到的實體與規則：帳號」，兩個測試類別 setUp 寫只有「## 帳號」的模型；補在檔尾，原測試斷言的行號不動
   - `python3 -m unittest discover -s tests -t .` 234 個綠；ruff 綠
   - 對 faninsights main 試跑：PJ-UC02、PJ-UC04 會紅（缺這一行、缺 domain-model.md）。PR-UC03、PR-UC04 寫「確認狀態：內容已確認」，不是「已確認」開頭，三條已確認檢查都不查它們（既有行為，本單沒改）
+- 18:31 backend-dc-use-case-entities：協調決定同一張單再改兩處，已改
+  - 只列規則編號、沒有實體的改成紅：「已確認的 use case 動到的實體一行只有規則編號：<檔>:<行>（至少列一個實體，…）」；原本暫定的「只列規則編號也過」作廢，`test_rules_only_passes` 改成 `test_rules_only_fails`
+  - 確認狀態的值做成白名單：fence 外第一行確認狀態要以「已確認」或「未確認」開頭，其他寫法印「確認狀態要寫「已確認」或「未確認」開頭：<檔>:<行>（寫的是「…」）」。沒有確認狀態行的檔不查（協調沒要求）。認法抽成 `status_line`，`confirmed_status_at` 改用它，行為不變
+  - 既有測試 `test_value_must_start_with_confirmed` 原本斷言「尚未已確認」「部分已確認」會過，照這次決定改成：仍不報未決問題，但被白名單擋；「未確認」照舊會過
+  - 242 個測試綠，ruff（project_skeleton 與它的測試）綠；把白名單的呼叫拿掉時新測試轉紅
+  - 掃 faninsights origin/main（c7e235b）`docs/product/use-cases/` 現有寫法與建議改成的值。建議的理由：本檢查把「已確認」當成可以開工，下面這些都還有開工條件沒到位，或使用者沒確認過
+
+    | 檔 | 現在 | 建議改成 |
+    |---|---|---|
+    | AC-UC04 | 由協調依 account_list 與 account_manage 兩份 feature 檔寫成 | 未確認（由協調依兩份 feature 檔寫成，使用者還沒確認） |
+    | DC-UC01、DC-UC02、PJ-UC01、PJ-UC03、PR-UC03、PR-UC04、PR-UC05、RP-UC01 | 內容已確認（…）；開工條件缺… | 未確認（內容 <日期> 使用者確認；開工條件缺…），條件到位才改已確認 |
+    | PJ-UC02、PJ-UC04 | 已確認（…） | 不用改；但要補動到的實體一行與 domain-model.md |
+    | PR-UC01、PR-UC02 | 未確認 | 不用改 |
+    | AC-UC02、QA-UC01、QA-UC02 | 沒有確認狀態行 | 白名單不查；要不要規定每份都有，協調決定 |
+
+  - healthy：這台機器上找不到 repo（`~/projects`、`~/worktrees` 沒有，只在別的筆記看到它部署在遠端主機），所以沒掃

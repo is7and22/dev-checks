@@ -1041,13 +1041,19 @@ class UseCaseConfirmedOpenTest(SkeletonTestCase):
     # 其他邊界
 
     def test_value_must_start_with_confirmed(self):
+        # 不是「已確認」開頭的不查未決問題；「尚未已確認」這類寫法另由確認狀態白名單擋
         for value in ("未確認", "尚未已確認", "部分已確認"):
             with self.subTest(value=value):
                 self.write(
                     self.DIR + "XX-UC01-一.md",
                     "# 一\n\n" + self.GOAL + "- 確認狀態：" + value + "\n\n## 未決問題\n",
                 )
-                self.assertPasses()
+                code, out = run(self.root)
+                self.assertNotIn("未決問題一節", out)
+                if value == "未確認":
+                    self.assertEqual((code, out), (0, ""))
+                else:
+                    self.assertIn("確認狀態要寫「已確認」或「未確認」開頭：", out)
 
     def test_status_line_inside_fence_ignored(self):
         self.write(
@@ -1239,10 +1245,12 @@ class UseCaseEntitiesTest(SkeletonTestCase):
         self.use_case("動到的實體與規則: `帳號`,項目；工作項目;AIDE-R-024\n")
         self.assertPasses()
 
-    def test_rules_only_passes(self):
+    def test_rules_only_fails(self):
+        # 每份 use case 至少動到一個實體
         self.model()
-        self.use_case("- 動到的實體與規則：R-001、AIDE-R-002\n")
-        self.assertPasses()
+        rel = self.use_case("- 動到的實體與規則：R-001、AIDE-R-002\n")
+        out = self.assertFailsWith("已確認的 use case 動到的實體一行只有規則編號：{}:5（至少列一個實體".format(rel))
+        self.assertNotIn("不在領域模型", out)
 
     def test_rule_like_but_not_rule_is_entity(self):
         self.model()
@@ -1286,6 +1294,66 @@ class UseCaseEntitiesTest(SkeletonTestCase):
     def test_other_names_not_checked(self):
         self.write(self.DIR + "README.md", self.HEAD + self.TAIL)
         self.write(self.DIR + "BE-UC03.md", self.HEAD + self.TAIL)
+        self.assertPasses()
+
+
+class UseCaseStatusValueTest(SkeletonTestCase):
+    """「確認狀態：」的值只能是「已確認」或「未確認」開頭，其他寫法會繞過已確認的檢查。"""
+
+    DIR = "docs/product/use-cases/"
+    GOAL = "- 目標層級：使用者目標（做完）\n"
+
+    def use_case(self, status, name="XX-UC01-一.md"):
+        self.write(self.DIR + name, "# 一\n\n" + self.GOAL + status + "\n\n## 主流程\n\n1. 做事\n")
+        return self.DIR + name
+
+    def test_other_values_fail(self):
+        for value in ("內容已確認（2026-12-09 使用者「好」）", "由協調依 feature 檔寫成", "確認中", "部分已確認", ""):
+            with self.subTest(value=value):
+                rel = self.use_case("- 確認狀態：" + value)
+                self.assertFailsWith(
+                    "確認狀態要寫「已確認」或「未確認」開頭：{}:4（寫的是「{}」）".format(rel, value)
+                )
+
+    def test_allowed_values_pass(self):
+        for value in ("未確認", "未確認（使用者還沒看）", "已確認（2026-12-10 使用者「可以」）"):
+            with self.subTest(value=value):
+                self.use_case("確認狀態: " + value)
+                self.write("docs/product/domain-model.md", ACCOUNT_MODEL)
+                if value.startswith("已確認"):
+                    self.write(self.DIR + "XX-UC01-一.md", "# 一\n\n" + self.GOAL + "確認狀態：" + value
+                               + "\n- 動到的實體與規則：帳號\n\n## 測試資料\n\n- 帳號一個\n")
+                self.assertEqual(self.assertPasses(), "")
+
+    def test_long_value_truncated(self):
+        value = "內容已確認" + "很長" * 30
+        self.use_case("確認狀態：" + value)
+        out = self.assertFailsWith("（寫的是「{}…」）".format(value[:30]))
+        self.assertNotIn(value, out)
+
+    def test_no_status_line_not_checked(self):
+        self.use_case("")
+        self.assertPasses()
+
+    def test_only_first_line_counts(self):
+        # 第一行決定，後面的確認狀態行不查（同已確認檢查的認法）
+        self.use_case("- 確認狀態：未確認\n確認狀態：內容已確認")
+        self.assertPasses()
+
+    def test_line_inside_fence_ignored(self):
+        self.use_case("```\n確認狀態：內容已確認\n```")
+        self.assertPasses()
+
+    def test_each_file_reported(self):
+        a = self.use_case("確認狀態：內容已確認", "XX-UC01-一.md")
+        b = self.use_case("確認狀態：待確認", "XX-UC02-二.md")
+        self.use_case("確認狀態：未確認", "XX-UC03-三.md")
+        out = self.assertFailsWith(a, b)
+        self.assertNotIn("XX-UC03", out)
+
+    def test_other_names_not_checked(self):
+        self.write(self.DIR + "README.md", "確認狀態：內容已確認\n")
+        self.write(self.DIR + "BE-UC03.md", "確認狀態：內容已確認\n")
         self.assertPasses()
 
 

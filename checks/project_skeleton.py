@@ -128,6 +128,9 @@ GOAL_LEVEL_EXAMPLE = "- 目標層級：使用者目標（理由）"
 # 「確認狀態：已確認…」的 use case 表示可以開工，不能還有「## 未決問題」一節或「未定」字樣
 CONFIRMED = re.compile(r"^ {0,3}(?:[-*]\s+)?確認狀態\s*[：:]\s*(.*?)\s*$")
 CONFIRMED_VALUE = "已確認"
+# 確認狀態的值只收這些開頭；其他寫法（例「內容已確認」）會繞過三條已確認檢查，一律擋
+STATUS_VALUES = (CONFIRMED_VALUE, "未確認")
+STATUS_SHOWN = 30
 OPEN_SECTION = re.compile(r"^ {0,3}##\s+未決問題\s*#*\s*$")
 UNDECIDED = "未定"
 # 已確認的 use case 也要有「## 測試資料」一節，而且不是空的（驗收要用的資料先設計好）
@@ -546,8 +549,8 @@ def check_use_case_goal_level(root, report):
             report.error(problem)
 
 
-def confirmed_status_at(lines):
-    """fence 外第一行確認狀態的行號（從 0 起）；沒有這行或值不是「已確認」開頭回傳 None。"""
+def status_line(lines):
+    """fence 外第一行確認狀態的 (行號從 0 起, 值)；沒有這行回傳 (None, None)。"""
     in_fence = False
     for i, line in enumerate(lines):
         if FENCE.match(line):
@@ -556,8 +559,40 @@ def confirmed_status_at(lines):
         if not in_fence:
             m = CONFIRMED.match(line)
             if m:
-                return i if m.group(1).startswith(CONFIRMED_VALUE) else None
-    return None
+                return i, m.group(1)
+    return None, None
+
+
+def confirmed_status_at(lines):
+    """fence 外第一行確認狀態的行號（從 0 起）；沒有這行或值不是「已確認」開頭回傳 None。"""
+    i, value = status_line(lines)
+    return i if value is not None and value.startswith(CONFIRMED_VALUE) else None
+
+
+def status_value_problem(rel, text):
+    """確認狀態行的值不是白名單裡的開頭，回傳一行；沒有這行或值對回傳 None。"""
+    i, value = status_line(text.lstrip("\ufeff").splitlines())
+    if value is None or value.startswith(STATUS_VALUES):
+        return None
+    shown = value if len(value) <= STATUS_SHOWN else value[:STATUS_SHOWN] + "…"
+    return "確認狀態要寫「{}」開頭：{}:{}（寫的是「{}」）".format(
+        "」或「".join(STATUS_VALUES), rel, i + 1, shown
+    )
+
+
+def check_use_case_status_value(root, report):
+    """docs/product/use-cases/ 裡檔名 <編號>-<名稱>.md 的確認狀態行，值只能是白名單開頭。"""
+    use_cases_dir = os.path.join(root, USE_CASES)
+    if not os.path.isdir(use_cases_dir):
+        return
+    for name in sorted(os.listdir(use_cases_dir)):
+        path = os.path.join(use_cases_dir, name)
+        if not USE_CASE_FILE.match(name) or not os.path.isfile(path):
+            continue
+        with open(path, encoding="utf-8", errors="replace") as f:
+            problem = status_value_problem("{}/{}".format(USE_CASES, name), f.read())
+        if problem:
+            report.error(problem)
 
 
 def confirmed_open_problems(rel, text):
@@ -757,11 +792,17 @@ def check_use_case_entities(root, report):
                 rel, line_at + 1, ENTITIES_EXAMPLE
             ))
             continue
+        entities = [item for item in items if not RULE_ID.match(item)]
+        if not entities:
+            report.error("已確認的 use case 動到的實體一行只有規則編號：{}:{}（至少列一個實體，照「{}」）".format(
+                rel, line_at + 1, ENTITIES_EXAMPLE
+            ))
+            continue
         if names is None:
             continue
         have = "、".join(titles) if titles else "沒有任何 ## 標題"
-        for item in items:
-            if RULE_ID.match(item) or item in names:
+        for item in entities:
+            if item in names:
                 continue
             report.error("use case 引用的實體不在領域模型：{}:{} 的「{}」（{} 有：{}）".format(
                 rel, line_at + 1, item, DOMAIN_MODEL, have
@@ -851,6 +892,7 @@ def check(root):
     if "contracts" in optional:
         check_use_case_tags(root, report)
     check_use_case_goal_level(root, report)
+    check_use_case_status_value(root, report)
     check_use_case_confirmed_open(root, report)
     check_use_case_confirmed_test_data(root, report)
     check_use_case_entities(root, report)
