@@ -1,10 +1,12 @@
 ---
 type: ticket
-status: dispatched
+status: closed
 session: backend-dc-use-case-test-data
 repo: dev-checks
 maps_to: [賦能]
 dispatched_at: 2026-12-10T18:16:35
+closed_at: 2026-12-10T18:20:45
+closed_sha: a274d18
 ---
 # project-skeleton：標「已確認」的 use case 要有「測試資料」一節
 
@@ -47,3 +49,4 @@ authorized: 「好.要確保使用者地圖有設計數據.」（2026-12-10 18:1
 - 18:20 backend-dc-use-case-test-data：暫定：既有範例檔 `use-case-confirmed-open/XX-UC04`、`XX-UC06` 是「已確認而且乾淨」的例子，檔尾各補一段測試資料，讓它們在新檢查下仍然乾淨（不補的話 test_confirmed_clean 會被新檢查打紅，測的意圖不變）
 - 18:20 backend-dc-use-case-test-data：暫定：「不是空的」認成節內有一行不是空白也不是標題（表格、清單、code fence 都算）；節到下一個 `# ` 或 `## ` 為止
 - 18:20 backend-dc-use-case-test-data：風險低，不開 diff 審查；沒打 tag
+- 18:20 session-window：結案 backend-dc-use-case-test-data @ a274d18
