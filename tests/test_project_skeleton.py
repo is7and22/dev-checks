@@ -13,6 +13,9 @@ FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", 
 CONFIRMED_FIXTURES = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "fixtures", "use-case-confirmed-open"
 )
+TEST_DATA_FIXTURES = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "fixtures", "use-case-test-data"
+)
 
 GIT_ENV = dict(
     {k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
@@ -1062,6 +1065,85 @@ class UseCaseConfirmedOpenTest(SkeletonTestCase):
         text = "# 一\n\n確認狀態：已確認\n\n## 未決問題\n"
         self.write(self.DIR + "README.md", text)
         self.write(self.DIR + "BE-UC03.md", text)
+        self.assertPasses()
+
+    def test_no_use_case_dir_passes(self):
+        self.assertFalse(os.path.isdir(os.path.join(self.root, self.DIR)))
+        self.assertPasses()
+
+
+class UseCaseConfirmedTestDataTest(SkeletonTestCase):
+    """「確認狀態：已確認」的 use case 要有「## 測試資料」一節，而且不是空的。"""
+
+    DIR = "docs/product/use-cases/"
+    HEAD = "# 一\n\n- 目標層級：使用者目標（做完）\n- 確認狀態：已確認\n\n## 主流程\n\n1. 做事\n"
+    HINT = "寫主流程與每個例外流程用到的資料、由哪支腳本建、建在哪個環境"
+
+    def fixture(self, name):
+        with open(os.path.join(TEST_DATA_FIXTURES, name), encoding="utf-8") as f:
+            self.write(self.DIR + name, f.read())
+        return self.DIR + name
+
+    # 範例檔：會紅
+
+    def test_missing_section(self):
+        # fence 裡的「## 測試資料」不算
+        rel = self.fixture("XX-UC01-已確認缺測試資料.md")
+        self.assertFailsWith("已確認的 use case 缺測試資料一節：{}（加「## 測試資料」，{}）".format(rel, self.HINT))
+
+    def test_empty_section(self):
+        # 只有小標題不算有內容，下一個 `## ` 之後的內容不算這一節的
+        rel = self.fixture("XX-UC02-已確認測試資料空.md")
+        self.assertFailsWith("已確認的 use case 測試資料一節是空的：{}:10（{}）".format(rel, self.HINT))
+
+    # 範例檔：會過
+
+    def test_confirmed_with_data(self):
+        self.fixture("XX-UC03-已確認有測試資料.md")
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_unconfirmed_not_checked(self):
+        self.fixture("XX-UC04-未確認缺測試資料.md")
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_every_fixture_classified(self):
+        self.assertEqual(set(os.listdir(TEST_DATA_FIXTURES)), {
+            "XX-UC01-已確認缺測試資料.md", "XX-UC02-已確認測試資料空.md",
+            "XX-UC03-已確認有測試資料.md", "XX-UC04-未確認缺測試資料.md",
+        })
+
+    # 其他邊界
+
+    def test_section_at_end_of_file_empty(self):
+        self.write(self.DIR + "XX-UC01-一.md", self.HEAD + "\n## 測試資料\n\n   \n")
+        self.assertFailsWith("測試資料一節是空的：")
+
+    def test_fence_counts_as_content(self):
+        self.write(self.DIR + "XX-UC01-一.md", self.HEAD + "\n## 測試資料\n\n```\nseed: 1\n```\n")
+        self.assertPasses()
+
+    def test_subheading_then_content(self):
+        self.write(self.DIR + "XX-UC01-一.md", self.HEAD + "\n## 測試資料\n\n### 主流程\n\n- 帳號一個\n")
+        self.assertPasses()
+
+    def test_h1_ends_section(self):
+        self.write(self.DIR + "XX-UC01-一.md", self.HEAD + "\n## 測試資料\n\n# 附錄\n\n- 帳號一個\n")
+        self.assertFailsWith("測試資料一節是空的：")
+
+    def test_status_line_inside_fence_ignored(self):
+        self.write(self.DIR + "XX-UC01-一.md", "# 一\n\n- 目標層級：使用者目標（做完）\n```\n確認狀態：已確認\n```\n")
+        self.assertPasses()
+
+    def test_each_file_reported(self):
+        a = self.fixture("XX-UC01-已確認缺測試資料.md")
+        b = self.fixture("XX-UC02-已確認測試資料空.md")
+        self.fixture("XX-UC03-已確認有測試資料.md")
+        out = self.assertFailsWith(a, b)
+        self.assertNotIn("XX-UC03", out)
+
+    def test_other_names_not_checked(self):
+        self.write(self.DIR + "README.md", self.HEAD)
+        self.write(self.DIR + "BE-UC03.md", self.HEAD)
         self.assertPasses()
 
     def test_no_use_case_dir_passes(self):

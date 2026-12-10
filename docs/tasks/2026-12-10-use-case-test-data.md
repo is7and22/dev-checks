@@ -43,3 +43,7 @@ authorized: 「好.要確保使用者地圖有設計數據.」（2026-12-10 18:1
 
 ## 進度
 - 18:16 session-window：派出 backend-dc-use-case-test-data
+- 18:20 backend-dc-use-case-test-data：project-skeleton 加 `check_use_case_confirmed_test_data`，確認狀態行的認法抽成 `confirmed_status_at` 與未決問題那條共用（行為不變）；新範例檔 `tests/fixtures/use-case-test-data/` 四份照驗收 1 分紅與過；README 補說明；`python -m unittest discover -s tests -t .` 217 條綠
+- 18:20 backend-dc-use-case-test-data：暫定：既有範例檔 `use-case-confirmed-open/XX-UC04`、`XX-UC06` 是「已確認而且乾淨」的例子，檔尾各補一段測試資料，讓它們在新檢查下仍然乾淨（不補的話 test_confirmed_clean 會被新檢查打紅，測的意圖不變）
+- 18:20 backend-dc-use-case-test-data：暫定：「不是空的」認成節內有一行不是空白也不是標題（表格、清單、code fence 都算）；節到下一個 `# ` 或 `## ` 為止
+- 18:20 backend-dc-use-case-test-data：風險低，不開 diff 審查；沒打 tag

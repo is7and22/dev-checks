@@ -129,6 +129,11 @@ CONFIRMED = re.compile(r"^ {0,3}(?:[-*]\s+)?確認狀態\s*[：:]\s*(.*?)\s*$")
 CONFIRMED_VALUE = "已確認"
 OPEN_SECTION = re.compile(r"^ {0,3}##\s+未決問題\s*#*\s*$")
 UNDECIDED = "未定"
+# 已確認的 use case 也要有「## 測試資料」一節，而且不是空的（驗收要用的資料先設計好）
+TEST_DATA_SECTION = re.compile(r"^ {0,3}##\s+測試資料\s*#*\s*$")
+# 一節到下一個 `# ` 或 `## ` 為止；`### ` 以下的小標題算在節裡，但小標題本身不算內容
+SECTION_END = re.compile(r"^ {0,3}#{1,2}(\s|$)")
+TEST_DATA_HINT = "寫主流程與每個例外流程用到的資料、由哪支腳本建、建在哪個環境"
 
 
 class Report:
@@ -532,14 +537,8 @@ def check_use_case_goal_level(root, report):
             report.error(problem)
 
 
-def confirmed_open_problems(rel, text):
-    """已確認的 use case 還有未決問題一節或「未定」字樣時，每處回傳一行；未確認的回傳空串列。
-
-    確認狀態行取 fence 外的第一行（項目把它寫在檔頭或例外流程一節都認）。
-    「未定」只查第一個 `## ` 之後、fence 外，且跳過確認狀態那行本身（它可能寫「原本未定，已定案」）。
-    """
-    lines = text.lstrip("\ufeff").splitlines()
-    status_at = None
+def confirmed_status_at(lines):
+    """fence 外第一行確認狀態的行號（從 0 起）；沒有這行或值不是「已確認」開頭回傳 None。"""
     in_fence = False
     for i, line in enumerate(lines):
         if FENCE.match(line):
@@ -548,10 +547,18 @@ def confirmed_open_problems(rel, text):
         if not in_fence:
             m = CONFIRMED.match(line)
             if m:
-                if not m.group(1).startswith(CONFIRMED_VALUE):
-                    return []
-                status_at = i
-                break
+                return i if m.group(1).startswith(CONFIRMED_VALUE) else None
+    return None
+
+
+def confirmed_open_problems(rel, text):
+    """已確認的 use case 還有未決問題一節或「未定」字樣時，每處回傳一行；未確認的回傳空串列。
+
+    確認狀態行取 fence 外的第一行（項目把它寫在檔頭或例外流程一節都認）。
+    「未定」只查第一個 `## ` 之後、fence 外，且跳過確認狀態那行本身（它可能寫「原本未定，已定案」）。
+    """
+    lines = text.lstrip("\ufeff").splitlines()
+    status_at = confirmed_status_at(lines)
     if status_at is None:
         return []
     problems = []
@@ -584,6 +591,54 @@ def check_use_case_confirmed_open(root, report):
         with open(path, encoding="utf-8", errors="replace") as f:
             for problem in confirmed_open_problems("{}/{}".format(USE_CASES, name), f.read()):
                 report.error(problem)
+
+
+def confirmed_test_data_problem(rel, text):
+    """已確認的 use case 缺「## 測試資料」一節或這一節是空的，回傳一行；其餘回傳 None。
+
+    確認狀態行的認法同 confirmed_open_problems。fence 裡的標題不算。
+    節內有任何一行不是空白也不是標題就算有內容（code fence 與表格都算），不判斷內容對不對。
+    """
+    lines = text.lstrip("\ufeff").splitlines()
+    if confirmed_status_at(lines) is None:
+        return None
+    section_at = None
+    has_content = False
+    in_fence = False
+    for i, line in enumerate(lines):
+        fence = FENCE.match(line)
+        if not in_fence and not fence:
+            if section_at is not None and SECTION_END.match(line):
+                break
+            if section_at is None:
+                if TEST_DATA_SECTION.match(line):
+                    section_at = i
+                continue
+        if fence:
+            in_fence = not in_fence
+        if section_at is not None and line.strip() and (in_fence or fence or not HEADING.match(line)):
+            has_content = True
+            break
+    if section_at is None:
+        return "已確認的 use case 缺測試資料一節：{}（加「## 測試資料」，{}）".format(rel, TEST_DATA_HINT)
+    if not has_content:
+        return "已確認的 use case 測試資料一節是空的：{}:{}（{}）".format(rel, section_at + 1, TEST_DATA_HINT)
+    return None
+
+
+def check_use_case_confirmed_test_data(root, report):
+    """docs/product/use-cases/ 裡檔名 <編號>-<名稱>.md 且已確認的，要有不是空的測試資料一節。"""
+    use_cases_dir = os.path.join(root, USE_CASES)
+    if not os.path.isdir(use_cases_dir):
+        return
+    for name in sorted(os.listdir(use_cases_dir)):
+        path = os.path.join(use_cases_dir, name)
+        if not USE_CASE_FILE.match(name) or not os.path.isfile(path):
+            continue
+        with open(path, encoding="utf-8", errors="replace") as f:
+            problem = confirmed_test_data_problem("{}/{}".format(USE_CASES, name), f.read())
+        if problem:
+            report.error(problem)
 
 
 def environment_keys(env):
@@ -670,6 +725,7 @@ def check(root):
         check_use_case_tags(root, report)
     check_use_case_goal_level(root, report)
     check_use_case_confirmed_open(root, report)
+    check_use_case_confirmed_test_data(root, report)
 
     lines = readme_lines(root)
     if lines is not None:

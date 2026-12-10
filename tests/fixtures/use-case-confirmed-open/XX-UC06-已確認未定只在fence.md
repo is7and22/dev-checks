@@ -15,3 +15,7 @@ flowchart LR
 ~~~
 
 1. 做事
+
+## 測試資料
+
+- 主流程：一般帳號一個，`scripts/seed.py` 建在本機
