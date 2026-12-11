@@ -291,6 +291,11 @@ class StoryMapDiagramTest(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("XX-F03（活動「管理平台」、版本「第一版」）角色地圖沒列", out)
 
+    def test_fixture_unknown_feature_in_second_map_fails(self):
+        code, out = self.fixture("第二張地圖寫了功能表沒有的編號.md")
+        self.assertEqual(code, 1, out)
+        self.assertIn("「PM的地圖」寫了 XX-F09，功能表沒有這個編號", out)
+
     def test_no_version_row_any_row_in_column_passes(self):
         # AC-F11 第三版、AC-F12 未經版本線：地圖沒有這兩列，列在「管理帳號」欄的第二版列就算
         self.assertEqual(run(self.root, "--write")[0], 0)

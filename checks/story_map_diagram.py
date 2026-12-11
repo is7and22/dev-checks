@@ -566,6 +566,11 @@ def expected_files(root):
     counts = scenario_counts(root)
 
     grid = [(label, [build_cards(codes, features, names, counts) for codes in cells]) for label, cells in rows]
+    for other_role, _, other_rows in maps[1:]:
+        for _, cells in other_rows:
+            for fcode in (c for codes in cells for c in codes):
+                if fcode not in features:
+                    raise StoryMapError("{} 的「{}的地圖」寫了 {}，功能表沒有這個編號".format(STORY_MAP, other_role, fcode))
     missing = missing_from_role_maps(parse_feature_places(lines), maps)
     if missing:
         raise StoryMapError("\n".join(["{} 的角色地圖漏列功能表的功能：".format(STORY_MAP)]
