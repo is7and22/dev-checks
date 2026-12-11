@@ -37,6 +37,7 @@ SVG_LINK = "![故事地圖](story-map.svg)"
 MAIN_FLOW = "## 主流程"
 
 COLUMNS = ("編號", "模組", "功能", "版本", "對應 use case")
+ACTIVITY = "活動"
 UC_CODE = re.compile(r"[A-Z]+-UC\d+")
 FEATURE_CODE = re.compile(r"[A-Z]+-F\d+")
 H1 = re.compile(r"^ {0,3}#\s+(.*?)\s*#*\s*$")
@@ -194,32 +195,54 @@ def parse_title(lines):
     raise StoryMapError("{} 沒有 H1 標題".format(STORY_MAP))
 
 
-def parse_features(lines):
-    """回傳 {功能編號: (功能, 版本, [use case 編號])}，取第一張表頭含 COLUMNS 的表。"""
+def feature_table(lines):
+    """回傳功能表的 (表頭, [列])：第一張表頭含 COLUMNS 的表。"""
     rows = unfenced(lines)
     for k in range(len(rows)):
         table = table_at(rows, k)
-        if table is None or not all(c in table[0] for c in COLUMNS):
-            continue
-        header, body = table
-        col = {name: header.index(name) for name in COLUMNS}
-        features = {}
-        for cells in body:
-            code = cells[col["編號"]]
-            codes = list(dict.fromkeys(UC_CODE.findall(cells[col["對應 use case"]])))
-            features.setdefault(code, (cells[col["功能"]], cells[col["版本"]], codes))
-        return features
+        if table is not None and all(c in table[0] for c in COLUMNS):
+            return table
     raise StoryMapError(
         "{} 找不到功能表：表頭要含 {}".format(STORY_MAP, "、".join("「{}」".format(c) for c in COLUMNS))
     )
 
 
-def parse_role_map(lines):
-    """回傳 (角色, [活動], [(版本列名, [[功能編號] 每個活動一格])])。
+def parse_features(lines):
+    """回傳 {功能編號: (功能, 版本, [use case 編號])}。"""
+    header, body = feature_table(lines)
+    col = {name: header.index(name) for name in COLUMNS}
+    features = {}
+    for cells in body:
+        code = cells[col["編號"]]
+        codes = list(dict.fromkeys(UC_CODE.findall(cells[col["對應 use case"]])))
+        features.setdefault(code, (cells[col["功能"]], cells[col["版本"]], codes))
+    return features
 
-    取第一個標題是「<角色>的地圖」的段落底下第一張表；表頭第一欄是角色，其後是活動。
+
+def parse_feature_places(lines):
+    """回傳 [(功能編號, 活動, 版本欄第一個詞)]，照功能表的列序；同一編號只取第一列。"""
+    header, body = feature_table(lines)
+    if ACTIVITY not in header:
+        raise StoryMapError("{} 的功能表沒有「{}」欄：要靠它檢查角色地圖有沒有漏列功能".format(STORY_MAP, ACTIVITY))
+    code_col, act_col, ver_col = header.index("編號"), header.index(ACTIVITY), header.index("版本")
+    places = []
+    seen = set()
+    for cells in body:
+        code = cells[code_col]
+        if code in seen:
+            continue
+        seen.add(code)
+        places.append((code, cells[act_col], first_word(cells[ver_col])))
+    return places
+
+
+def parse_role_maps(lines):
+    """回傳每張角色地圖 [(角色, [活動], [(版本列名, [[功能編號] 每個活動一格])])]，照出現順序。
+
+    角色地圖是標題寫「<角色>的地圖」的段落底下第一張表；表頭第一欄是角色，其後是活動。
     """
     rows = unfenced(lines)
+    maps = []
     for k, (_, line) in enumerate(rows):
         m = HEADING.match(line)
         if not m or not ROLE_MAP.match(m.group(2)):
@@ -236,9 +259,47 @@ def parse_role_map(lines):
                 (cells[0], [FEATURE_CODE.findall(c) for c in cells[1:len(header)]])
                 for cells in body
             ]
-            return header[0], activities, grid
-        break
-    raise StoryMapError("{} 找不到「<角色>的地圖」表：標題寫「<角色>的地圖」，底下放一張表".format(STORY_MAP))
+            maps.append((header[0], activities, grid))
+            break
+    if not maps:
+        raise StoryMapError("{} 找不到「<角色>的地圖」表：標題寫「<角色>的地圖」，底下放一張表".format(STORY_MAP))
+    return maps
+
+
+def parse_role_map(lines):
+    """第一張角色地圖；第一層的圖只畫這張。"""
+    return parse_role_maps(lines)[0]
+
+
+def missing_from_role_maps(places, maps):
+    """功能表每個功能，角色地圖至少要有一格列它；回傳漏列的說明行。
+
+    格子由功能的活動（表頭）與版本（列名）決定，任一張角色地圖有就算。版本在有這個活動的
+    地圖都沒有對應的列（「未定」「已下架」、沒開列的「第三版」）時，這個活動欄任一列都算。
+    活動不在任何角色地圖的表頭、或活動欄空白，都算漏列。
+    """
+    problems = []
+    for code, activity, version in places:
+        what = "{}（活動「{}」、版本「{}」）".format(code, activity, version)
+        if not activity:
+            problems.append("功能表的 {} 活動欄空白：寫上它在角色地圖的哪個活動".format(code))
+            continue
+        columns = [(role, activities.index(activity), grid)
+                   for role, activities, grid in maps if activity in activities]
+        if not columns:
+            problems.append("{}的活動不在任何角色地圖的表頭：加進某張「<角色>的地圖」的表頭並列進格子，"
+                            "或改功能表的活動欄".format(what))
+            continue
+        cells = [(role, label, row[k]) for role, k, grid in columns for label, row in grid if label == version]
+        if cells:
+            if not any(code in codes for _, _, codes in cells):
+                where = "或".join("「{}的地圖」{}列「{}」格".format(role, label, activity) for role, label, _ in cells)
+                problems.append("{}角色地圖沒列：加進{}".format(what, where))
+            continue
+        if not any(code in row[k] for _, k, grid in columns for _, row in grid):
+            where = "或".join("「{}的地圖」「{}」欄".format(role, activity) for role, _, _ in columns)
+            problems.append("{}角色地圖沒列：沒有「{}」列，加進{}任一列".format(what, version, where))
+    return problems
 
 
 def first_word(version):
@@ -498,12 +559,17 @@ def expected_files(root):
     lines = text.split("\n")
     title = parse_title(lines)
     features = parse_features(lines)
-    role, activities, rows = parse_role_map(lines)
+    maps = parse_role_maps(lines)
+    role, activities, rows = maps[0]
     uc_dir = os.path.join(root, USE_CASES)
     names = sorted(os.listdir(uc_dir)) if os.path.isdir(uc_dir) else []
     counts = scenario_counts(root)
 
     grid = [(label, [build_cards(codes, features, names, counts) for codes in cells]) for label, cells in rows]
+    missing = missing_from_role_maps(parse_feature_places(lines), maps)
+    if missing:
+        raise StoryMapError("\n".join(["{} 的角色地圖漏列功能表的功能：".format(STORY_MAP)]
+                                       + ["- " + p for p in missing]))
     files = []
     svg_path = os.path.join(root, STORY_MAP_SVG)
     current_svg = None

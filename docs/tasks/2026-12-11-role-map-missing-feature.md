@@ -49,3 +49,10 @@ authorized: 「做項目中樞小助手九步和圖泳道缺功能的守衛」�
 - 不改產出的 SVG 與流程圖
 - 不改 faninsights
 - 12:27 session-window：派出 backend-dc-role-map-missing-feature
+- 12:32 backend-dc-role-map-missing-feature：story-map-diagram 加反向檢查。功能表每一列用活動與版本第一個詞找格子，所有角色地圖任一格列了才過；圖仍只畫第一張
+  - 暫定：版本在有這個活動的地圖都沒有對應的列（未定、已下架、未經版本線、沒開列的第三版），該活動欄任一列列了就過，一列都沒有就擋；活動不在任何地圖表頭、活動欄空白都擋（理由：既有的圖本來就讓這類卡放在任一列、畫虛線框，所以只要求出現在對的欄；寫進 README）
+  - 暫定：功能表沒有「活動」欄就擋（理由：沒有這欄做不了反向檢查，不讓它靜默通過）。現在只有 faninsights 用這支 hook，它有這欄。既有測試的輸入資料因此補上活動欄：test_story_map_diagram 的 STORY_MAP 與 test_try_repo 的 story-map 串接測試，斷言都沒動
+  - 範例檔 tests/fixtures/role-map-missing-feature/：對應格沒列（紅）、列在第二張角色地圖（過）、列在同活動別的版本列（紅）。只看第一張地圖時第二份會紅，只比編號存在時第三份會過，兩種錯法測試都抓得到
+  - faninsights origin/main 的 story-map.md 複製出來跑：0 個功能漏列。把 PJ-F05 從平台管理者的地圖拿掉，印「PJ-F05（活動「管理平台」、版本「第一版」）角色地圖沒列：加進「平台管理者的地圖」第一版列「管理平台」格」
+  - 沒做：第二張以後的地圖寫了功能表沒有的編號，現在不擋（原本的正向檢查只看畫圖的第一張，單子沒要求改）
+  - 風險低，沒開 diff 審查子代理。251 個測試綠；ruff 預設規則只剩既有的一條 E741（story_map_diagram.py 例外流程的變數 l，不是這次改的）

@@ -193,8 +193,8 @@ class PreCommitFrameworkTest(unittest.TestCase):
         self.write(
             "docs/product/story-map.md",
             "# 示範：故事地圖\n\n範圍。\n\n"
-            "| 編號 | 模組 | 功能 | 版本 | 對應 use case |\n|---|---|---|---|---|\n"
-            "| A-F01 | 帳號 | 登入 | 第一版 | A-UC01 |\n\n"
+            "| 編號 | 模組 | 功能 | 活動 | 版本 | 對應 use case |\n|---|---|---|---|---|---|\n"
+            "| A-F01 | 帳號 | 登入 | 登入 | 第一版 | A-UC01 |\n\n"
             "## 管理員的地圖\n\n| 管理員 | 登入 |\n|---|---|\n| 第一版 | A-F01 |\n",
         )
         self.write("docs/product/use-cases/A-UC01-登入.md", "# uc\n\n## 主流程\n\n1. 登入\n")

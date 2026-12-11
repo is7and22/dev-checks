@@ -31,14 +31,14 @@ STORY_MAP = """\
 
 ### 功能清單
 
-| 編號 | 模組 | 功能 | 說明 | 版本 | 優先 | 對應 use case |
-|---|---|---|---|---|---|---|
-| AC-F10 | 帳號 | 匯出帳號 | 說明 | 第二版，2026-12-01 提前做（某人「好」） | P1 | [AC-UC10](use-cases/AC-UC10-匯出帳號.md) |
-| AC-F09 | 帳號 | 登入 | 說明 | 第一版（已上線） | P0 | [AC-UC09](use-cases/AC-UC09-登入後台.md) |
-| AC-F11 | 帳號 | 刪除帳號 | 說明 | 第三版 | P2 | 未展開 |
-| AC-F12 | 帳號 | 停用帳號 | 說明 | 未經版本線，2026-12-01 補登 | 未定 | [AC-UC12](use-cases/AC-UC12-停用帳號.md) |
-| QA-F01 | 問答 | 與 LLM 問答 | 說明 | 第一版 | P0 | [QA-UC01](use-cases/QA-UC01-與LLM問答.md) |
-| AC-F02 | 帳號 | 建立帳號 | 說明 | 第一版 | P0 | [AC-UC02](use-cases/AC-UC02-建立帳號.md) |
+| 編號 | 模組 | 功能 | 說明 | 活動 | 版本 | 優先 | 對應 use case |
+|---|---|---|---|---|---|---|---|
+| AC-F10 | 帳號 | 匯出帳號 | 說明 | 管理帳號 | 第二版，2026-12-01 提前做（某人「好」） | P1 | [AC-UC10](use-cases/AC-UC10-匯出帳號.md) |
+| AC-F09 | 帳號 | 登入 | 說明 | 登入 | 第一版（已上線） | P0 | [AC-UC09](use-cases/AC-UC09-登入後台.md) |
+| AC-F11 | 帳號 | 刪除帳號 | 說明 | 管理帳號 | 第三版 | P2 | 未展開 |
+| AC-F12 | 帳號 | 停用帳號 | 說明 | 管理帳號 | 未經版本線，2026-12-01 補登 | 未定 | [AC-UC12](use-cases/AC-UC12-停用帳號.md) |
+| QA-F01 | 問答 | 與 LLM 問答 | 說明 | 問答 | 第一版 | P0 | [QA-UC01](use-cases/QA-UC01-與LLM問答.md) |
+| AC-F02 | 帳號 | 建立帳號 | 說明 | 管理帳號 | 第一版 | P0 | [AC-UC02](use-cases/AC-UC02-建立帳號.md) |
 
 ### 管理員的地圖
 
@@ -130,6 +130,7 @@ Feature: 問答
 """,
 }
 
+FIXTURES = os.path.join(os.path.dirname(__file__), "fixtures")
 SM = "docs/product/story-map.md"
 SVG = "docs/product/story-map.svg"
 UC02_REL = "docs/product/use-cases/AC-UC02-建立帳號.md"
@@ -262,6 +263,69 @@ class StoryMapDiagramTest(unittest.TestCase):
         code, out = run(self.root)
         self.assertEqual(code, 1, out)
         self.assertIn("寫了 QA-F09，功能表沒有這個編號", out)
+
+    # ---------- 反向：功能表的功能，角色地圖要列 ----------
+
+    def fixture(self, name):
+        path = os.path.join(FIXTURES, "role-map-missing-feature", name)
+        with open(path, encoding="utf-8") as f:
+            self.write(SM, f.read())
+        return run(self.root, "--write")
+
+    def test_fixture_cell_missing_fails(self):
+        code, out = self.fixture("對應格沒列.md")
+        self.assertEqual(code, 1, out)
+        self.assertIn(
+            "XX-F03（活動「管理平台」、版本「第一版」）角色地圖沒列：加進「平台管理者的地圖」第一版列「管理平台」格"
+            "或「PM的地圖」第一版列「管理平台」格", out)
+        self.assertNotIn("XX-F01", out)
+        self.assertNotIn("XX-F02", out)
+
+    def test_fixture_listed_in_second_map_passes(self):
+        code, out = self.fixture("列在第二張角色地圖.md")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("沒列", out)
+
+    def test_fixture_listed_in_other_version_row_fails(self):
+        code, out = self.fixture("列在同活動別的版本列.md")
+        self.assertEqual(code, 1, out)
+        self.assertIn("XX-F03（活動「管理平台」、版本「第一版」）角色地圖沒列", out)
+
+    def test_no_version_row_any_row_in_column_passes(self):
+        # AC-F11 第三版、AC-F12 未經版本線：地圖沒有這兩列，列在「管理帳號」欄的第二版列就算
+        self.assertEqual(run(self.root, "--write")[0], 0)
+
+    def test_no_version_row_and_not_in_column_fails(self):
+        self.write(SM, STORY_MAP.replace("AC-F10、AC-F12、AC-F11", "AC-F10、AC-F12"))
+        code, out = run(self.root)
+        self.assertEqual(code, 1, out)
+        self.assertIn("AC-F11（活動「管理帳號」、版本「第三版」）角色地圖沒列：沒有「第三版」列，"
+                      "加進「管理員的地圖」「管理帳號」欄任一列", out)
+
+    def test_activity_not_in_any_map_fails(self):
+        self.write(SM, STORY_MAP.replace("| 刪除帳號 | 說明 | 管理帳號 |", "| 刪除帳號 | 說明 | 清理帳號 |"))
+        code, out = run(self.root)
+        self.assertEqual(code, 1, out)
+        self.assertIn("AC-F11（活動「清理帳號」、版本「第三版」）的活動不在任何角色地圖的表頭", out)
+
+    def test_empty_activity_fails(self):
+        self.write(SM, STORY_MAP.replace("| 刪除帳號 | 說明 | 管理帳號 |", "| 刪除帳號 | 說明 |  |"))
+        code, out = run(self.root)
+        self.assertEqual(code, 1, out)
+        self.assertIn("功能表的 AC-F11 活動欄空白", out)
+
+    def test_no_activity_column_fails(self):
+        self.write(SM, STORY_MAP.replace("| 活動 |", "| 活 動 |"))
+        code, out = run(self.root)
+        self.assertEqual(code, 1, out)
+        self.assertIn("功能表沒有「活動」欄", out)
+
+    def test_second_map_checked_but_not_drawn(self):
+        svg = self.svg()
+        second = "\n### 客服的地圖\n\n| 客服 | 問答 |\n|---|---|\n| 第一版 | QA-F01 |\n"
+        self.write(SM, self.read().replace("\n## 後面", second + "\n## 後面"))
+        self.assertEqual(run(self.root), (0, ""))
+        self.assertEqual(self.read(SVG), svg)
 
     # ---------- 第一層：SVG ----------
 
