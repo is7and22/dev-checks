@@ -1,9 +1,10 @@
 ---
 type: ticket
-status: open
+status: dispatched
 session: backend-dc-role-map-missing-feature
 repo: dev-checks
 maps_to: [賦能]
+dispatched_at: 2026-12-11T12:27:36
 ---
 # story-map-diagram：功能表有版本與活動的功能，角色地圖對應的格子漏列就擋
 
@@ -47,3 +48,4 @@ authorized: 「做項目中樞小助手九步和圖泳道缺功能的守衛」�
 
 - 不改產出的 SVG 與流程圖
 - 不改 faninsights
+- 12:27 session-window：派出 backend-dc-role-map-missing-feature
