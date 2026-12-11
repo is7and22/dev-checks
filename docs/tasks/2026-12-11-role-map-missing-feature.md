@@ -1,10 +1,12 @@
 ---
 type: ticket
-status: dispatched
+status: closed
 session: backend-dc-role-map-missing-feature
 repo: dev-checks
 maps_to: [賦能]
 dispatched_at: 2026-12-11T12:27:36
+closed_at: 2026-12-11T12:33:54
+closed_sha: 399dfd6
 ---
 # story-map-diagram：功能表有版本與活動的功能，角色地圖對應的格子漏列就擋
 
@@ -60,3 +62,4 @@ authorized: 「做項目中樞小助手九步和圖泳道缺功能的守衛」�
   - 範例檔加一份「第二張地圖寫了功能表沒有的編號」（紅）；正向檢查只看第一張時這份會過，測試抓得到
   - faninsights origin/main 的 story-map.md 再跑一次：兩個方向都 0 個問題。把工程師的地圖的 PR-F02 改成 PR-F09 會印「「工程師的地圖」寫了 PR-F09，功能表沒有這個編號」
   - README 失敗條件改成任一張角色地圖。252 個測試綠；ruff 預設規則只剩既有的 E741
+- 12:33 session-window：結案 backend-dc-role-map-missing-feature @ 399dfd6
