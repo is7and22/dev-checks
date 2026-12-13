@@ -71,3 +71,62 @@ authorized: 「我想加一些檢驗規則.因為除非對業務非常清楚.不
 
 ## 進度
 - 13:26 session-window：派出 backend-dc-use-case-logic
+- 13:33 backend-dc-use-case-logic：四條寫在新模組 `checks/use_case_logic.py`，由 project-skeleton 的 check() 呼叫；範例檔 `tests/fixtures/use-case-logic/`（`寫對/` 加五份各只紅一條的疊加檔），測試 `tests/test_use_case_logic.py` 26 個綠；README 的 project-skeleton 一節寫了格式、範例與訊息
+  - 暫定：「建立：」「結束：」引用 use case 時要帶步驟，只寫編號會擋（單子寫「use case 編號與步驟」；規則 1 的轉換寫的是「可帶步驟」，所以不要求步驟）
+  - 暫定：「結束：」的豁免只收「不會結束：<理由>」，不收「不由 use case 結束：」（單子只列了這一種寫法；排程刪除這類情況要放行就得改規則）
+  - 暫定：已確認的 use case 沒有「## 主流程」一節時規則 3 不查（單子沒寫；這種情況加擋等於多一條新規則）
+  - 引用的認法：`PJ-UC03` 後面接「第 3 步」、空一格的「3」或「3a」，多個步驟用頓號或逗號接；Markdown 連結只看連結文字
+  - 既有 21 個 project-skeleton 測試轉紅：舊範例的模型沒有「建立：／結束：」，已確認範例的「1. 做事」沒有例外。已問協調能不能只在範例補合規寫法、斷言不改；回覆前沒動
+  - ruff：0.17 的預設規則變多了，既有程式也有 187 條。用舊預設 `--select E4,E7,E9,F` 只剩既有的 E741（story_map_diagram.py），新檔沒有問題
+  - 驗收 4：`pre-commit try-repo` 對 faninsights origin/main（0023998，clone 到暫存目錄，faninsights 沒動）跑一次，兩項都有抓到：「工作項目來源」的轉換沒有 use case 觸發（:138），「項目」缺「結束：」（:61）。完整輸出：
+
+```text
+vendor/infra-kit：未 checkout，tag 沒查
+vendor/acceptance-docs：未 checkout，tag 沒查
+領域模型的狀態轉換沒有 use case 觸發：docs/product/domain-model.md:45「帳號（含平台管理者標記）」的「一般 ↔ 平台管理者：平台管理者改標記（R-017）」（引用觸發它的 use case，例「- 啟用 → 停用：平台管理者停用（PJ-UC03 第 3 步、3a）」；不是 use case 觸發的寫「- 啟用 → 停用：不由 use case 觸發：每晚排程同步 Workspace」；只引規則編號不算）
+領域模型的實體缺「建立：」一行：docs/product/domain-model.md:29「帳號（含平台管理者標記）」（加一行，例「- 建立：PJ-UC01 第 4 步」，不是 use case 建立的寫「- 建立：不由 use case 建立：<理由>」）
+領域模型的實體缺「結束：」一行：docs/product/domain-model.md:29「帳號（含平台管理者標記）」（加一行，例「- 結束：PJ-UC06 第 2 步」，不是 use case 結束的寫「- 結束：不會結束：<理由>」）
+領域模型的實體缺「建立：」一行：docs/product/domain-model.md:61「項目」（加一行，例「- 建立：PJ-UC01 第 4 步」，不是 use case 建立的寫「- 建立：不由 use case 建立：<理由>」）
+領域模型的實體缺「結束：」一行：docs/product/domain-model.md:61「項目」（加一行，例「- 結束：PJ-UC06 第 2 步」，不是 use case 結束的寫「- 結束：不會結束：<理由>」）
+領域模型的實體缺「建立：」一行：docs/product/domain-model.md:80「成員角色」（加一行，例「- 建立：PJ-UC01 第 4 步」，不是 use case 建立的寫「- 建立：不由 use case 建立：<理由>」）
+領域模型的實體缺「結束：」一行：docs/product/domain-model.md:80「成員角色」（加一行，例「- 結束：PJ-UC06 第 2 步」，不是 use case 結束的寫「- 結束：不會結束：<理由>」）
+領域模型的狀態轉換沒有 use case 觸發：docs/product/domain-model.md:105「單子」的「還沒派出 → 進行中（派出行）→ 已結案（結案行）；重派時從已結案回到進行中。兩…」（引用觸發它的 use case，例「- 啟用 → 停用：平台管理者停用（PJ-UC03 第 3 步、3a）」；不是 use case 觸發的寫「- 啟用 → 停用：不由 use case 觸發：每晚排程同步 Workspace」；只引規則編號不算）
+領域模型的實體缺「建立：」一行：docs/product/domain-model.md:101「單子」（加一行，例「- 建立：PJ-UC01 第 4 步」，不是 use case 建立的寫「- 建立：不由 use case 建立：<理由>」）
+領域模型的實體缺「結束：」一行：docs/product/domain-model.md:101「單子」（加一行，例「- 結束：PJ-UC06 第 2 步」，不是 use case 結束的寫「- 結束：不會結束：<理由>」）
+領域模型的實體缺「建立：」一行：docs/product/domain-model.md:121「故事地圖」（加一行，例「- 建立：PJ-UC01 第 4 步」，不是 use case 建立的寫「- 建立：不由 use case 建立：<理由>」）
+領域模型的實體缺「結束：」一行：docs/product/domain-model.md:121「故事地圖」（加一行，例「- 結束：PJ-UC06 第 2 步」，不是 use case 結束的寫「- 結束：不會結束：<理由>」）
+領域模型的狀態轉換沒有 use case 觸發：docs/product/domain-model.md:138「工作項目來源」的「沒登記 → 已登記（註冊時填）。目前沒有改登記的寫入路徑，dev 由 backe…」（引用觸發它的 use case，例「- 啟用 → 停用：平台管理者停用（PJ-UC03 第 3 步、3a）」；不是 use case 觸發的寫「- 啟用 → 停用：不由 use case 觸發：每晚排程同步 Workspace」；只引規則編號不算）
+領域模型的實體缺「建立：」一行：docs/product/domain-model.md:134「工作項目來源」（加一行，例「- 建立：PJ-UC01 第 4 步」，不是 use case 建立的寫「- 建立：不由 use case 建立：<理由>」）
+領域模型的實體缺「結束：」一行：docs/product/domain-model.md:134「工作項目來源」（加一行，例「- 結束：PJ-UC06 第 2 步」，不是 use case 結束的寫「- 結束：不會結束：<理由>」）
+領域模型的狀態轉換沒有 use case 觸發：docs/product/domain-model.md:158「工作項目」的「還沒開始 → 進行中 → 完成，只往前推，由小助手依底下單子的狀態推（R-071…」（引用觸發它的 use case，例「- 啟用 → 停用：平台管理者停用（PJ-UC03 第 3 步、3a）」；不是 use case 觸發的寫「- 啟用 → 停用：不由 use case 觸發：每晚排程同步 Workspace」；只引規則編號不算）
+領域模型的實體缺「建立：」一行：docs/product/domain-model.md:152「工作項目」（加一行，例「- 建立：PJ-UC01 第 4 步」，不是 use case 建立的寫「- 建立：不由 use case 建立：<理由>」）
+領域模型的實體缺「結束：」一行：docs/product/domain-model.md:152「工作項目」（加一行，例「- 結束：PJ-UC06 第 2 步」，不是 use case 結束的寫「- 結束：不會結束：<理由>」）
+領域模型的狀態轉換沒有 use case 觸發：docs/product/domain-model.md:197「MCP token」的「有效 → 已撤（本人或平台管理者撤，R-121、R-122）；有效 → 已到期（…」（引用觸發它的 use case，例「- 啟用 → 停用：平台管理者停用（PJ-UC03 第 3 步、3a）」；不是 use case 觸發的寫「- 啟用 → 停用：不由 use case 觸發：每晚排程同步 Workspace」；只引規則編號不算）
+領域模型的實體缺「建立：」一行：docs/product/domain-model.md:191「MCP token」（加一行，例「- 建立：PJ-UC01 第 4 步」，不是 use case 建立的寫「- 建立：不由 use case 建立：<理由>」）
+領域模型的實體缺「結束：」一行：docs/product/domain-model.md:191「MCP token」（加一行，例「- 結束：PJ-UC06 第 2 步」，不是 use case 結束的寫「- 結束：不會結束：<理由>」）
+領域模型的狀態轉換沒有 use case 觸發：docs/product/domain-model.md:225「agent 授權」的「不授權 ↔ 授權：只有平台管理者在後台改（R-130、R-132）；改了下一次查…」（引用觸發它的 use case，例「- 啟用 → 停用：平台管理者停用（PJ-UC03 第 3 步、3a）」；不是 use case 觸發的寫「- 啟用 → 停用：不由 use case 觸發：每晚排程同步 Workspace」；只引規則編號不算）
+領域模型的實體缺「建立：」一行：docs/product/domain-model.md:212「agent 授權」（加一行，例「- 建立：PJ-UC01 第 4 步」，不是 use case 建立的寫「- 建立：不由 use case 建立：<理由>」）
+領域模型的實體缺「結束：」一行：docs/product/domain-model.md:212「agent 授權」（加一行，例「- 結束：PJ-UC06 第 2 步」，不是 use case 結束的寫「- 結束：不會結束：<理由>」）
+領域模型的狀態轉換沒有 use case 觸發：docs/product/domain-model.md:247「對話」的「新對話 → 回答完；問不出是哪張單時 → 等負責人選候選 → 接著答（AIDE-…」（引用觸發它的 use case，例「- 啟用 → 停用：平台管理者停用（PJ-UC03 第 3 步、3a）」；不是 use case 觸發的寫「- 啟用 → 停用：不由 use case 觸發：每晚排程同步 Workspace」；只引規則編號不算）
+領域模型的實體缺「建立：」一行：docs/product/domain-model.md:243「對話」（加一行，例「- 建立：PJ-UC01 第 4 步」，不是 use case 建立的寫「- 建立：不由 use case 建立：<理由>」）
+領域模型的實體缺「結束：」一行：docs/product/domain-model.md:243「對話」（加一行，例「- 結束：PJ-UC06 第 2 步」，不是 use case 結束的寫「- 結束：不會結束：<理由>」）
+領域模型的實體缺「建立：」一行：docs/product/domain-model.md:261「額度」（加一行，例「- 建立：PJ-UC01 第 4 步」，不是 use case 建立的寫「- 建立：不由 use case 建立：<理由>」）
+領域模型的實體缺「結束：」一行：docs/product/domain-model.md:261「額度」（加一行，例「- 結束：PJ-UC06 第 2 步」，不是 use case 結束的寫「- 結束：不會結束：<理由>」）
+領域模型的實體缺「建立：」一行：docs/product/domain-model.md:274「文件」（加一行，例「- 建立：PJ-UC01 第 4 步」，不是 use case 建立的寫「- 建立：不由 use case 建立：<理由>」）
+領域模型的實體缺「結束：」一行：docs/product/domain-model.md:274「文件」（加一行，例「- 結束：PJ-UC06 第 2 步」，不是 use case 結束的寫「- 結束：不會結束：<理由>」）
+領域模型的實體缺「建立：」一行：docs/product/domain-model.md:288「每日報告」（加一行，例「- 建立：PJ-UC01 第 4 步」，不是 use case 建立的寫「- 建立：不由 use case 建立：<理由>」）
+領域模型的實體缺「結束：」一行：docs/product/domain-model.md:288「每日報告」（加一行，例「- 結束：PJ-UC06 第 2 步」，不是 use case 結束的寫「- 結束：不會結束：<理由>」）
+use case 主流程這一步沒想過會失敗：docs/product/use-cases/PJ-UC02-加成員與改角色.md:52 第 3 步（例外流程加一行「- 3a. <會怎麼失敗> → <怎麼處理>」，或在這一步句尾寫「（不會失敗：<理由>）」）
+use case 主流程這一步沒想過會失敗：docs/product/use-cases/PR-UC03-以工作項目看進度.md:55 第 1 步（例外流程加一行「- 1a. <會怎麼失敗> → <怎麼處理>」，或在這一步句尾寫「（不會失敗：<理由>）」）
+use case 主流程這一步沒想過會失敗：docs/product/use-cases/PR-UC03-以工作項目看進度.md:58 第 4 步（例外流程加一行「- 4a. <會怎麼失敗> → <怎麼處理>」，或在這一步句尾寫「（不會失敗：<理由>）」）
+use case 主流程這一步沒想過會失敗：docs/product/use-cases/PR-UC04-問項目狀況.md:49 第 1 步（例外流程加一行「- 1a. <會怎麼失敗> → <怎麼處理>」，或在這一步句尾寫「（不會失敗：<理由>）」）
+use case 主流程這一步沒想過會失敗：docs/product/use-cases/PR-UC04-問項目狀況.md:52 第 4 步（例外流程加一行「- 4a. <會怎麼失敗> → <怎麼處理>」，或在這一步句尾寫「（不會失敗：<理由>）」）
+use case 主流程這一步沒想過會失敗：docs/product/use-cases/PR-UC05-調整工作項目的預定日.md:55 第 1 步（例外流程加一行「- 1a. <會怎麼失敗> → <怎麼處理>」，或在這一步句尾寫「（不會失敗：<理由>）」）
+use case 主流程這一步沒想過會失敗：docs/product/use-cases/QA-UC02-問項目進度.md:50 第 3 步（例外流程加一行「- 3a. <會怎麼失敗> → <怎麼處理>」，或在這一步句尾寫「（不會失敗：<理由>）」）
+
+```
+- 13:38 backend-dc-use-case-logic：diff 審查：唯讀子代理審 `git diff --cached origin/main`。本 repo 沒有指定審查 skill（收尾規則寫技術 skill 無），照 ruff 與既有測試審
+  - 必修 2 條已修：README 當時沒 stage；「（不會失敗：）（R-004）」這種空理由後面又接括號的寫法會被當成有理由。現在理由不能含括號，寫在句中的空理由也照空理由報
+  - 可修已修：轉換寫成兩行時，縮排的續行併進上一項；連結文字沒有編號時改看目標檔名；步驟收「（第 2 步）」「：第 2 步」「第 3、4 步」與全形數字；空一格的裸數字後面要是行尾或標點（「XX-UC02 3 天後」、標題「PR-UC03 2 階段」不再當步驟）；「（不會失敗：…）」後面可以多一個句號；「**狀態與轉換**：」這類粗體標籤也認。補了 11 個測試（一級標題結束一節、只取第一行、use case 的 code fence 不查等），新測試共 37 個綠
+  - 不修：例外流程格式不合（`- 1A.`、`2a)`）照 story-map-diagram 的認法不另報；「不會失敗」寫在下一行的續行不認
+  - 修完重跑 faninsights，輸出跟上面一字不差

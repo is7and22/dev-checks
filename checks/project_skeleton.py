@@ -900,6 +900,9 @@ def check(root):
     check_use_case_confirmed_open(root, report)
     check_use_case_confirmed_test_data(root, report)
     check_use_case_entities(root, report)
+    # 延後載入：use_case_logic 從本模組取常數與函式
+    from checks import use_case_logic
+    use_case_logic.check(root, report)
 
     lines = readme_lines(root)
     if lines is not None:
