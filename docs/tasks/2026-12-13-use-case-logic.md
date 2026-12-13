@@ -1,10 +1,12 @@
 ---
 type: ticket
-status: dispatched
+status: closed
 session: backend-dc-use-case-logic
 repo: dev-checks
 maps_to: [賦能]
 dispatched_at: 2026-12-13T13:26:35
+closed_at: 2026-12-13T19:57:19
+closed_sha: ee2c3f4
 ---
 # project-skeleton：用領域模型對 use case，不懂業務也抓得到的四種洞
 
@@ -131,3 +133,4 @@ use case 主流程這一步沒想過會失敗：docs/product/use-cases/QA-UC02-�
   - 不修：例外流程格式不合（`- 1A.`、`2a)`）照 story-map-diagram 的認法不另報；「不會失敗」寫在下一行的續行不認
   - 修完重跑 faninsights，輸出跟上面一字不差
 - 19:56 backend-dc-use-case-logic：協調同意後，只在既有範例補上新規則要的寫法，既有斷言一行都沒改：ACCOUNT_MODEL 與 `use-case-entities/domain-model.md` 每節加「建立：不由 use case 建立：測試範例」「結束：不會結束：測試範例」，各處「1. 做事」改成「1. 做事（不會失敗：測試範例）」。`python3 -m unittest discover -s tests -t .` 289 個全綠；ruff（E4,E7,E9,F）只剩原本就有的 E741。驗收 1–5 都過
+- 19:57 session-window：結案 backend-dc-use-case-logic @ ee2c3f4
