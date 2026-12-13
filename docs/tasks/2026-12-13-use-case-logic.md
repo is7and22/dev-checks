@@ -1,9 +1,10 @@
 ---
 type: ticket
-status: open
+status: dispatched
 session: backend-dc-use-case-logic
 repo: dev-checks
 maps_to: [賦能]
+dispatched_at: 2026-12-13T13:26:35
 ---
 # project-skeleton：用領域模型對 use case，不懂業務也抓得到的四種洞
 
@@ -69,3 +70,4 @@ authorized: 「我想加一些檢驗規則.因為除非對業務非常清楚.不
 5. 既有測試全綠，`ruff` 綠
 
 ## 進度
+- 13:26 session-window：派出 backend-dc-use-case-logic
