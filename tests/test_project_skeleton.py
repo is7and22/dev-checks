@@ -20,7 +20,10 @@ ENTITIES_FIXTURES = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "fixtures", "use-case-entities"
 )
 # 已確認的 use case 引用的實體要在領域模型；前面幾組測試的範例檔都只引用「帳號」
-ACCOUNT_MODEL = "# 領域模型\n\n## 帳號\n\n- 狀態：啟用、停用\n"
+ACCOUNT_MODEL = (
+    "# 領域模型\n\n## 帳號\n\n- 狀態：啟用、停用\n"
+    "- 建立：不由 use case 建立：測試範例\n- 結束：不會結束：測試範例\n"
+)
 
 GIT_ENV = dict(
     {k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
@@ -1091,7 +1094,7 @@ class UseCaseConfirmedTestDataTest(SkeletonTestCase):
     """「確認狀態：已確認」的 use case 要有「## 測試資料」一節，而且不是空的。"""
 
     DIR = "docs/product/use-cases/"
-    HEAD = "# 一\n\n- 目標層級：使用者目標（做完）\n- 確認狀態：已確認\n- 動到的實體與規則：帳號\n\n## 主流程\n\n1. 做事\n"
+    HEAD = "# 一\n\n- 目標層級：使用者目標（做完）\n- 確認狀態：已確認\n- 動到的實體與規則：帳號\n\n## 主流程\n\n1. 做事（不會失敗：測試範例）\n"
     HINT = "寫主流程與每個例外流程用到的資料、由哪支腳本建、建在哪個環境"
 
     def setUp(self):
@@ -1176,7 +1179,7 @@ class UseCaseEntitiesTest(SkeletonTestCase):
     DIR = "docs/product/use-cases/"
     MODEL = "docs/product/domain-model.md"
     HEAD = "# 一\n\n- 目標層級：使用者目標（做完）\n- 確認狀態：已確認\n"
-    TAIL = "\n## 主流程\n\n1. 做事\n\n## 測試資料\n\n- 帳號一個\n"
+    TAIL = "\n## 主流程\n\n1. 做事（不會失敗：測試範例）\n\n## 測試資料\n\n- 帳號一個\n"
 
     def fixture(self, name, rel=None):
         with open(os.path.join(ENTITIES_FIXTURES, name), encoding="utf-8") as f:
@@ -1304,7 +1307,7 @@ class UseCaseStatusValueTest(SkeletonTestCase):
     GOAL = "- 目標層級：使用者目標（做完）\n"
 
     def use_case(self, status, name="XX-UC01-一.md"):
-        self.write(self.DIR + name, "# 一\n\n" + self.GOAL + status + "\n\n## 主流程\n\n1. 做事\n")
+        self.write(self.DIR + name, "# 一\n\n" + self.GOAL + status + "\n\n## 主流程\n\n1. 做事（不會失敗：測試範例）\n")
         return self.DIR + name
 
     def test_other_values_fail(self):
