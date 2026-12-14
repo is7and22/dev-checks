@@ -1,9 +1,10 @@
 ---
 type: ticket
-status: open
+status: dispatched
 session: backend-dc-use-case-scenario-coverage
 repo: dev-checks
 maps_to: [賦能]
+dispatched_at: 2026-12-14T09:14:43
 ---
 # project-skeleton：已確認 use case 的主流程與每個例外，都要對到一個標了步驟標籤的場景
 
@@ -65,3 +66,4 @@ authorized: 「驗收應該就是完成使用者確認後的 usecase」「開單
 6. 既有測試全綠，README 有格式與範例
 
 ## 進度
+- 09:14 session-window：派出 backend-dc-use-case-scenario-coverage
