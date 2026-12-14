@@ -235,6 +235,71 @@ class ReconfirmTest(SkeletonTestCase):
         text = self.edit("草圖 A", "草圖 B", base)
         self.assertRedThenGreen("畫面", text, "畫面確認", SCREEN, SCREEN_PENDING)
 
+    # 畫面：只比表格（表頭、分隔列、資料列）與 code fence；表格外的說明段落不比
+
+    def test_screen_description_changed_passes(self):
+        base = SCREEN_CONFIRMED.replace(SCREEN + "\n\n", SCREEN + "\n\n一步一列，給預覽版的地圖頁用。\n\n")
+        self.commit(base)
+        self.edit("給預覽版的地圖頁用", "給文件區的實際畫面用", base)
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_screen_description_after_table_changed_passes(self):
+        # 說明句寫了「第 2 步畫的是…」也不比：需求要寫進表格
+        base = SCREEN_CONFIRMED.replace("| 選人 | 帳號清單 |\n", "| 選人 | 帳號清單 |\n\n第 2 步畫的是重讀的表。\n")
+        self.commit(base)
+        self.edit("第 2 步畫的是重讀的表。", "第 2 步畫的是送出前的表。", base)
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_screen_description_added_and_removed_passes(self):
+        self.commit(SCREEN_CONFIRMED)
+        text = self.edit(SCREEN + "\n\n", SCREEN + "\n\n新加的說明。\n\n", SCREEN_CONFIRMED)
+        self.assertEqual(self.assertPasses(), "")
+        self.commit(text)
+        self.edit("新加的說明。\n\n", "", text)
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_screen_table_header_changed(self):
+        self.commit(SCREEN_CONFIRMED)
+        text = self.edit("| 畫面 | 內容 |", "| 畫面 | 顯示內容 |", SCREEN_CONFIRMED)
+        self.assertRedThenGreen("畫面", text, "畫面確認", SCREEN, SCREEN_PENDING)
+
+    def test_screen_table_delimiter_changed(self):
+        self.commit(SCREEN_CONFIRMED)
+        text = self.edit("|---|---|", "|---|---|---|", SCREEN_CONFIRMED)
+        self.assertRedThenGreen("畫面", text, "畫面確認", SCREEN, SCREEN_PENDING)
+
+    def test_screen_table_row_added(self):
+        self.commit(SCREEN_CONFIRMED)
+        text = self.edit("| 選人 | 帳號清單 |\n", "| 選人 | 帳號清單 |\n| 送出 | 結果 |\n", SCREEN_CONFIRMED)
+        self.assertRedThenGreen("畫面", text, "畫面確認", SCREEN, SCREEN_PENDING)
+
+    def test_screen_second_table_changed(self):
+        base = SCREEN_CONFIRMED.replace(
+            "| 選人 | 帳號清單 |\n", "| 選人 | 帳號清單 |\n\n例外的畫面：\n\n| 例外 | 畫面 |\n| --- | --- |\n| 1a | 建帳號 |\n")
+        self.commit(base)
+        text = self.edit("| 1a | 建帳號 |", "| 1a | 建帳號頁 |", base)
+        self.assertRedThenGreen("畫面", text, "畫面確認", SCREEN, SCREEN_PENDING)
+
+    def test_screen_table_without_outer_pipes(self):
+        base = SCREEN_CONFIRMED.replace("| 畫面 | 內容 |\n|---|---|\n| 選人 | 帳號清單 |", "畫面 | 內容\n:--- | ---\n選人 | 帳號清單")
+        self.commit(base)
+        text = self.edit("選人 | 帳號清單", "選人 | 帳號清單與搜尋", base)
+        self.assertRedThenGreen("畫面", text, "畫面確認", SCREEN, SCREEN_PENDING)
+
+    def test_screen_pipe_in_description_not_table(self):
+        # 說明句帶 `|` 但下一行不是分隔列：不算表格
+        base = SCREEN_CONFIRMED.replace(SCREEN + "\n\n", SCREEN + "\n\n欄位用 `a | b` 分開。\n\n")
+        self.commit(base)
+        self.edit("欄位用 `a | b` 分開。", "欄位用 `a | c` 分開。", base)
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_main_flow_prose_still_counts(self):
+        # 主流程、例外流程、業務規則照舊整節比
+        base = USE_CASE.replace("## 主流程\n\n", "## 主流程\n\n說明句。\n\n")
+        self.commit(base)
+        text = self.edit("說明句。", "改過的說明句。", base)
+        self.assertRedThenGreen("主流程", text)
+
     def test_screen_reconfirmed_without_new_date(self):
         self.commit(SCREEN_CONFIRMED)
         text = self.edit("| 選人 | 帳號清單 |", "| 選人 | 帳號清單與搜尋 |", SCREEN_CONFIRMED)

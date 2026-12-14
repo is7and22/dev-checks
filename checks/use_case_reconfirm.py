@@ -7,6 +7,7 @@
 兩道關，各管各的節（`## ` 標題以節名開頭，到下一個 `# ` 或 `## ` 為止）：
 - 「確認狀態：」管主流程、例外流程、業務規則；基準版沒有「畫面確認：」那一行時也管畫面
 - 「畫面確認：」管畫面
+「畫面」一節只比 markdown 表格（表頭、分隔列、資料列）與 code fence；表格外的說明段落講的是怎麼讀表，不算需求。
 基準版那一行是「已確認」開頭、它管的節有變，而那一行的值沒變 → 擋；值改了但仍是「已確認」開頭，
 卻沒有新的日期 → 擋。基準版那一行是「待確認」開頭、新值改回「已確認」開頭，卻沒有新的日期 → 擋
 （不看節有沒有變：這一步是使用者確認的紀錄）。
@@ -42,6 +43,8 @@ REQUIREMENT_SECTIONS = tuple(name for _, _, sections in GATES for name in sectio
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 PENDING_VALUE = "待確認"
 SCREEN_SECTION = "畫面"
+# 表格的分隔列：每格是 `---`（可帶 `:` 對齊）；還要帶 `|`，由呼叫端查
+TABLE_DELIMITER = re.compile(r"^ {0,3}\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
 PENDING_EXAMPLE = "待確認（變更：<改了什麼>）"
 RECONFIRMED_EXAMPLE = "已確認（<日期> 使用者「<原話>」）"
 
@@ -87,8 +90,37 @@ def requirement_sections(text):
                 continue
         if fence:
             in_fence = not in_fence
-        if current is not None and line.strip():
+        if current is not None:
             current.append(line.rstrip())
+    if SCREEN_SECTION in out:
+        out[SCREEN_SECTION] = table_lines(out[SCREEN_SECTION])
+    return {name: [line for line in lines if line.strip()] for name, lines in out.items()}
+
+
+def table_lines(lines):
+    """只留 markdown 表格（表頭、分隔列、資料列）與 code fence 的行；表格外的說明段落不比。
+
+    表格：一行帶 `|`、下一行是分隔列，到空行或不帶 `|` 的行為止。
+    """
+    out = []
+    in_fence = False
+    in_table = False
+    for i, line in enumerate(lines):
+        if FENCE.match(line):
+            in_fence = not in_fence
+            in_table = False
+            out.append(line)
+            continue
+        if in_fence:
+            out.append(line)
+            continue
+        if in_table and line.strip() and "|" in line:
+            out.append(line)
+            continue
+        following = lines[i + 1] if i + 1 < len(lines) else ""
+        in_table = "|" in line and "|" in following and TABLE_DELIMITER.match(following) is not None
+        if in_table:
+            out.append(line)
     return out
 
 

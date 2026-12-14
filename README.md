@@ -10,7 +10,7 @@
 |---|---|---|
 | `ticket-format` | `docs/tasks/` 裡的派工單缺必要的行：「實際路徑：」「寫入端：」「驗收分派：」。檔名日期 2026-11-23 起（或檔名沒有日期）的單另要「最容易漏」一段或一行、「手冊：」，以及「範圍：」行含 backend／後端且內文含 OpenAPI、回傳或新欄位時的「舊版 app 相容：」 | 有 |
 | `forbidden-text` | repo 裡出現不該出現的字串，例如另一個 repo 的路徑或內部連結語法。字串由引用的項目用 `args` 給 | 有 |
-| `project-skeleton` | 項目骨架缺了或放錯地方。必要的檔與目錄、宣告了的選配、README 的「目錄」標題與驗收文件指標行、submodule 釘 tag、資料夾名只用英文、不蓋掉 dev 命名空間、feature 檔的 use case 標記、use case 的目標層級行與確認狀態的值、已確認的 use case 或畫面改了需求段落要改確認的那一行、已確認的 use case 沒有未決問題、有測試資料、動到的實體都在領域模型、use case 邏輯、已確認 use case 的主流程與每個例外都對到場景、compose 自建服務的 `OTEL_SERVICE_NAME`；細節見下一節 | 有 |
+| `project-skeleton` | 項目骨架缺了或放錯地方。必要的檔與目錄、宣告了的選配、README 的「目錄」標題與驗收文件指標行、submodule 釘 tag、資料夾名只用英文、不蓋掉 dev 命名空間、feature 檔的 use case 標記、use case 的目標層級行與確認狀態的值、已確認的 use case 或畫面改了需求段落（畫面只比表格）要改確認的那一行、已確認的 use case 沒有未決問題、有測試資料、動到的實體都在領域模型、use case 邏輯、已確認 use case 的主流程與每個例外都對到場景、compose 自建服務的 `OTEL_SERVICE_NAME`；細節見下一節 | 有 |
 | `story-map-diagram` | `docs/product/story-map.md` 的故事地圖（`docs/product/story-map.svg`）與各 use case 檔的流程圖，跟功能表、角色地圖、use case 檔、feature 檔算出來的不同，或還沒產生；功能表有的功能，角色地圖對應的格子沒列；細節見下面 | 有 |
 | `commit-identity` | commit 的作者或提交者 email 不在允許清單，例如沒設 `user.email` 時 git 用的本機預設身分。清單由引用的項目用 `args` 給；細節見下面 | 有 |
 
@@ -96,6 +96,7 @@ use case 要有確認狀態，而且只收三種值：有 `docs/product/use-case
 - `畫面確認：` 那一行被拿掉，印「use case 改了畫面，畫面確認那一行拿掉了：<檔>（改成「畫面確認：待確認（變更：<改了什麼>）」，不要拿掉）」。`確認狀態：` 那一行被拿掉由上面確認狀態的檢查擋，這裡不重複報
 - 兩行的認法：code fence 外第一行，冒號全形半形都收，前面可以有 `- `，寫在檔頭或某一節裡都認
 - 節：標題以節名開頭的 `## ` 節，到下一個 `# ` 或 `## ` 為止。code fence 裡的行算內容（fence 裡的標題不算標題），表格的一格也算
+- 「畫面」一節只比 markdown 表格與 code fence：表頭、分隔列、資料列都算（改欄名也擋），一節有幾張表都比；表格外的說明段落不比，它講的是怎麼讀這張表。需求要寫進表格：說明句裡寫「第 2 步畫的是…」這類步驟不會被擋。表格的認法：一行帶 `|`、下一行是帶 `|` 的分隔列（`---`，可帶 `:`），到空行或不帶 `|` 的行為止。主流程、例外流程、業務規則照舊整節比
 - 不算變更：story-map-diagram 自動產生的區塊（`<!-- story-map-diagram` 到 `<!-- /story-map-diagram -->`）、空行、行尾空白、兩道關的那一行本身，以及其他節（檔頭、測試資料、未決問題…）
 - 基準版：有環境變數 `PRE_COMMIT_FROM_REF` 用它，否則用 `HEAD`。commit 時 pre-commit 會先把沒 staged 的改動收起來，工作區就是要 commit 的版本，所以比的是 staged 版與 HEAD
 - 不適用：基準版沒有這個檔（新 use case；改名也當新檔）、repo 還沒有 commit。不在 git 印「不在 git，已確認 use case 的變更沒比」；`PRE_COMMIT_FROM_REF` 找不到印「找不到 PRE_COMMIT_FROM_REF=<值>，已確認 use case 的變更沒比」。兩者都不算失敗
