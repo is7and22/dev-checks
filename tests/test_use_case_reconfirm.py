@@ -1,4 +1,4 @@
-"""project-skeleton：已確認的 use case 改了需求段落，確認狀態也要改（checks/use_case_reconfirm.py）。"""
+"""project-skeleton：已確認的 use case 改了需求段落，確認的那一行也要改（checks/use_case_reconfirm.py）。"""
 
 import os
 import shutil
@@ -9,6 +9,9 @@ from tests.test_project_skeleton import ACCOUNT_MODEL, SkeletonTestCase, git, ru
 REL = "docs/product/use-cases/XX-UC01-一.md"
 STATUS = "確認狀態：已確認（2026-12-10 使用者「可以」）"
 PENDING = "確認狀態：待確認（變更：第 2 步改寫）"
+SCREEN_OPEN = "畫面確認：未確認"
+SCREEN = "畫面確認：已確認（2026-12-11 使用者「好」）"
+SCREEN_PENDING = "畫面確認：待確認（變更：選人加搜尋）"
 DIAGRAM = (
     "<!-- story-map-diagram：自動產生，不要手改。更新：STORY_MAP_DIAGRAM_WRITE=1 pre-commit run story-map-diagram --all-files -->\n"
     "```mermaid\nflowchart TD\n  s1[\"1 選人\"]\n```\n\n圖例：粗黑框是主流程的步驟\n"
@@ -25,20 +28,28 @@ USE_CASE = (
     "## 例外流程\n\n"
     + STATUS + "\n\n"
     "- 1a. 找不到人 → 提示建帳號\n\n"
+    "## 業務規則\n\n"
+    "- 只有 PM 能加人\n\n"
     "## 畫面\n\n"
-    "畫面確認：未確認\n\n"
+    + SCREEN_OPEN + "\n\n"
     "| 畫面 | 內容 |\n|---|---|\n| 選人 | 帳號清單 |\n\n"
     "## 測試資料\n\n"
     "- 帳號一個\n"
 )
-MESSAGE = (
-    "已確認的 use case 改了{}，確認狀態沒改：" + REL + ":{}（先改成「確認狀態：待確認（變更：<改了什麼>）」，"
-    "使用者確認後再改成「確認狀態：已確認（<日期> 使用者「<原話>」）」）"
-)
+SCREEN_CONFIRMED = USE_CASE.replace(SCREEN_OPEN, SCREEN)
+PENDING_HINT = "「{0}：待確認（變更：<改了什麼>）」"
+RECONFIRMED_HINT = "「{0}：已確認（<日期> 使用者「<原話>」）」"
+UNCHANGED = "use case 改了{sections}，{label}是已確認卻沒改：" + REL + ":{line}（先改成" + PENDING_HINT + "，使用者確認後再改成" + RECONFIRMED_HINT + "）"
+NO_DATE = ("use case 改了{sections}，{label}仍是已確認卻沒有新的日期：" + REL + ":{line}（附使用者確認的日期與原話，寫成"
+           + RECONFIRMED_HINT + "；還沒確認先改成" + PENDING_HINT + "）")
 
 
-def status_line(text):
-    return text.splitlines().index(STATUS) + 1
+def line_of(text, line):
+    return text.splitlines().index(line) + 1
+
+
+def message(template, sections, text, label="確認狀態", line=STATUS):
+    return template.format(label, sections=sections, label=label, line=line_of(text, line))
 
 
 class ReconfirmTest(SkeletonTestCase):
@@ -58,20 +69,20 @@ class ReconfirmTest(SkeletonTestCase):
         self.write(REL, text.replace(old, new, 1))
         return text.replace(old, new, 1)
 
-    def assertRedThenGreen(self, sections, text):
-        """改了需求段落而確認狀態沒動 → 紅；同一份把確認狀態改成待確認 → 綠。"""
-        self.assertFailsWith(MESSAGE.format(sections, status_line(text)))
-        self.edit(STATUS, PENDING, text)
+    def assertRedThenGreen(self, sections, text, label="確認狀態", line=STATUS, pending=PENDING):
+        """改了需求段落而那一行沒動 → 紅；同一份把那一行改成待確認 → 綠。"""
+        self.assertFailsWith(message(UNCHANGED, sections, text, label, line))
+        self.edit(line, pending, text)
         self.assertEqual(self.assertPasses(), "")
 
-    # 會紅（每條都接著看它改成待確認後轉綠）
+    # 確認狀態：會紅（每條都接著看它改成待確認後轉綠）
 
     def test_main_flow_step_changed(self):
         text = self.edit("2. 送出（", "2. 確認後送出（")
         self.assertRedThenGreen("主流程", text)
 
     def test_main_flow_step_added(self):
-        text = self.edit("1. 選人\n", "1. 選人\n2. 選角色（不會失敗：測試範例）\n").replace("2. 送出", "3. 送出")
+        text = USE_CASE.replace("1. 選人\n", "1. 選人\n2. 選角色（不會失敗：測試範例）\n").replace("2. 送出", "3. 送出")
         self.write(REL, text)
         self.assertRedThenGreen("主流程", text)
 
@@ -79,39 +90,121 @@ class ReconfirmTest(SkeletonTestCase):
         text = self.edit("提示建帳號", "提示同步帳號")
         self.assertRedThenGreen("例外流程", text)
 
-    def test_screen_table_cell_changed(self):
-        text = self.edit("| 選人 | 帳號清單 |", "| 選人 | 帳號清單與搜尋 |")
-        self.assertRedThenGreen("畫面", text)
+    def test_business_rule_changed(self):
+        text = self.edit("只有 PM 能加人", "PM 與平台管理者能加人")
+        self.assertRedThenGreen("業務規則", text)
 
     def test_several_sections_listed(self):
         text = self.edit("提示建帳號", "提示同步帳號")
-        text = self.edit("| 選人 | 帳號清單 |", "| 選人 | 帳號清單與搜尋 |", text)
+        text = self.edit("只有 PM 能加人", "PM 與平台管理者能加人", text)
         text = self.edit("1. 選人", "1. 選人（例 陳顧問）", text)
-        self.assertRedThenGreen("主流程、例外流程、畫面", text)
+        self.assertRedThenGreen("主流程、例外流程、業務規則", text)
 
     def test_fenced_content_in_section_counts(self):
-        base = USE_CASE.replace("| 選人 | 帳號清單 |\n", "| 選人 | 帳號清單 |\n\n```\n## 不是標題\n草圖 A\n```\n")
+        # 改的那一行在 fence 裡的假標題之後：fence 裡的標題不算標題，改動仍算在主流程
+        base = USE_CASE.replace("2. 送出（不會失敗：測試範例）\n", "2. 送出（不會失敗：測試範例）\n\n```\n## 不是標題\n草圖 A\n```\n")
         self.commit(base)
         text = self.edit("草圖 A", "草圖 B", base)
-        self.assertRedThenGreen("畫面", text)
+        self.assertRedThenGreen("主流程", text)
 
     def test_from_ref_compares_range(self):
         # CI：pre-commit run --from-ref <主幹> --to-ref HEAD，抓得到用 --no-verify 繞過 commit 的
-        self.commit(USE_CASE.replace("提示建帳號", "提示同步帳號"))
+        changed = USE_CASE.replace("提示建帳號", "提示同步帳號")
+        self.commit(changed)
         os.environ["PRE_COMMIT_FROM_REF"] = "HEAD~1"
-        self.assertFailsWith(MESSAGE.format("例外流程", status_line(USE_CASE)))
-        self.commit(USE_CASE.replace("提示建帳號", "提示同步帳號").replace(STATUS, PENDING))
+        self.assertFailsWith(message(UNCHANGED, "例外流程", changed))
+        self.commit(changed.replace(STATUS, PENDING))
         self.assertEqual(self.assertPasses(), "")
+
+    def test_partial_commit_uses_working_tree(self):
+        # pre-commit 會先收起沒 staged 的改動；工作區已是要 commit 的版本，staged 與否不影響
+        text = self.edit("提示建帳號", "提示同步帳號")
+        git(self.root, "add", "-A")
+        self.assertFailsWith(message(UNCHANGED, "例外流程", text))
+
+    # 確認狀態改了但仍是已確認：要有新的日期
+
+    def test_still_confirmed_without_new_date(self):
+        for value in (
+            "確認狀態：已確認（2026-12-10 使用者「可以」）；變更：送出改寫",
+            "確認狀態：已確認（2026-12-10 使用者「好」）",
+            "確認狀態：已確認",
+        ):
+            with self.subTest(value=value):
+                text = self.edit("提示建帳號", "提示同步帳號")
+                text = self.edit(STATUS, value, text)
+                self.assertFailsWith(message(NO_DATE, "例外流程", text, line=value))
+                self.edit(value, "確認狀態：已確認（2026-12-14 使用者「好」）", text)
+                self.assertEqual(self.assertPasses(), "")
+
+    def test_reconfirmed_with_new_date_passes(self):
+        text = self.edit("提示建帳號", "提示同步帳號")
+        self.edit(STATUS, "確認狀態：已確認（2026-12-10 使用者「可以」；2026-12-14 使用者「好」，1a 改寫）", text)
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_status_without_change_needs_no_date(self):
+        # 需求段落沒變，確認狀態怎麼改都不查
+        self.edit(STATUS, "確認狀態：已確認（2026-12-10 使用者「可以」，補走過的例子）")
+        self.assertEqual(self.assertPasses(), "")
+
+    # 畫面：由畫面確認管，不看確認狀態
+
+    def test_screen_unconfirmed_table_changed_passes(self):
+        self.edit("| 選人 | 帳號清單 |", "| 選人 | 帳號清單與搜尋 |")
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_screen_confirmed_table_changed(self):
+        self.commit(SCREEN_CONFIRMED)
+        text = self.edit("| 選人 | 帳號清單 |", "| 選人 | 帳號清單與搜尋 |", SCREEN_CONFIRMED)
+        self.assertRedThenGreen("畫面", text, "畫面確認", SCREEN, SCREEN_PENDING)
+
+    def test_screen_confirmed_even_if_use_case_unconfirmed(self):
+        base = SCREEN_CONFIRMED.replace(STATUS, "確認狀態：未確認")
+        self.commit(base)
+        text = self.edit("| 選人 | 帳號清單 |", "| 選人 | 帳號清單與搜尋 |", base)
+        self.assertRedThenGreen("畫面", text, "畫面確認", SCREEN, SCREEN_PENDING)
+
+    def test_screen_fenced_content_counts(self):
+        base = SCREEN_CONFIRMED.replace("| 選人 | 帳號清單 |\n", "| 選人 | 帳號清單 |\n\n```\n## 不是標題\n草圖 A\n```\n")
+        self.commit(base)
+        text = self.edit("草圖 A", "草圖 B", base)
+        self.assertRedThenGreen("畫面", text, "畫面確認", SCREEN, SCREEN_PENDING)
+
+    def test_screen_reconfirmed_without_new_date(self):
+        self.commit(SCREEN_CONFIRMED)
+        text = self.edit("| 選人 | 帳號清單 |", "| 選人 | 帳號清單與搜尋 |", SCREEN_CONFIRMED)
+        value = "畫面確認：已確認（2026-12-11 使用者「好」，加搜尋）"
+        text = self.edit(SCREEN, value, text)
+        self.assertFailsWith(message(NO_DATE, "畫面", text, "畫面確認", value))
+        self.edit(value, "畫面確認：已確認（2026-12-14 使用者「可以」）", text)
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_screen_status_line_removed(self):
+        self.commit(SCREEN_CONFIRMED)
+        text = self.edit("| 選人 | 帳號清單 |", "| 選人 | 帳號清單與搜尋 |", SCREEN_CONFIRMED)
+        self.edit(SCREEN + "\n\n", "", text)
+        self.assertFailsWith("use case 改了畫面，畫面確認那一行拿掉了：{}（改成{}，不要拿掉）".format(
+            REL, PENDING_HINT.format("畫面確認")))
+
+    def test_main_flow_change_not_blocked_by_screen(self):
+        # 畫面確認只管畫面：確認狀態是待確認時改主流程，畫面確認已確認也不擋
+        base = SCREEN_CONFIRMED.replace(STATUS, PENDING)
+        self.commit(base)
+        self.edit("2. 送出（", "2. 確認後送出（", base)
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_both_gates_reported(self):
+        self.commit(SCREEN_CONFIRMED)
+        text = self.edit("| 選人 | 帳號清單 |", "| 選人 | 帳號清單與搜尋 |", SCREEN_CONFIRMED)
+        text = self.edit("提示建帳號", "提示同步帳號", text)
+        self.assertFailsWith(
+            message(UNCHANGED, "例外流程", text),
+            message(UNCHANGED, "畫面", text, "畫面確認", SCREEN),
+        )
 
     # 會過
 
     def test_unchanged_passes(self):
-        self.assertEqual(self.assertPasses(), "")
-
-    def test_reconfirmed_passes(self):
-        self.edit("提示建帳號", "提示同步帳號")
-        self.edit(STATUS, "確認狀態：已確認（2026-12-14 使用者「好」）",
-                  USE_CASE.replace("提示建帳號", "提示同步帳號"))
         self.assertEqual(self.assertPasses(), "")
 
     def test_only_diagram_regenerated(self):
@@ -135,7 +228,8 @@ class ReconfirmTest(SkeletonTestCase):
         self.assertEqual(self.assertPasses(), "")
 
     def test_screen_status_line_changed(self):
-        self.edit("畫面確認：未確認", "畫面確認：已確認（2026-12-14 使用者「好」）")
+        # 畫面確認那一行本身的改動不算畫面變更
+        self.edit(SCREEN_OPEN, SCREEN)
         self.assertEqual(self.assertPasses(), "")
 
     def test_blank_lines_and_trailing_spaces(self):
@@ -161,12 +255,6 @@ class ReconfirmTest(SkeletonTestCase):
         git(self.root, "mv", REL, "docs/product/use-cases/XX-UC01-改名.md")
         self.write("docs/product/use-cases/XX-UC01-改名.md", USE_CASE.replace("提示建帳號", "提示同步帳號"))
         self.assertEqual(self.assertPasses(), "")
-
-    def test_partial_commit_uses_working_tree(self):
-        # pre-commit 會先收起沒 staged 的改動；工作區已是要 commit 的版本，staged 與否不影響
-        self.edit("提示建帳號", "提示同步帳號")
-        git(self.root, "add", "-A")
-        self.assertFailsWith(MESSAGE.format("例外流程", status_line(USE_CASE)))
 
     def test_bad_from_ref_noted(self):
         os.environ["PRE_COMMIT_FROM_REF"] = "no-such-ref"

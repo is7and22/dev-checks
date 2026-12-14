@@ -1,12 +1,15 @@
-"""已確認的 use case 改了需求段落，確認狀態那一行也要改。
+"""已確認的 use case 改了需求段落，確認的那一行也要改。
 
 由 project-skeleton 呼叫。比的是基準版與工作區檔：
 - 基準版：有 PRE_COMMIT_FROM_REF（`pre-commit run --from-ref <ref> --to-ref <ref>`）用它，否則用 HEAD
 - 工作區檔：pre-commit 跑 hook 前會把沒 staged 的改動先收起來，工作區就是要 commit 的版本
 
-基準版的確認狀態是「已確認」開頭、需求段落有變、確認狀態那一行的值沒變 → 擋。
-需求段落：標題以「主流程」「例外流程」「畫面」開頭的 `## ` 節（到下一個 `# ` 或 `## ` 為止）。
-比之前去掉 story-map-diagram 自動產生的區塊、空行、行尾空白、確認狀態那行本身與「畫面確認：」那行。
+兩道關，各管各的節（`## ` 標題以節名開頭，到下一個 `# ` 或 `## ` 為止）：
+- 「確認狀態：」管主流程、例外流程、業務規則
+- 「畫面確認：」管畫面
+基準版那一行是「已確認」開頭、它管的節有變，而那一行的值沒變 → 擋；值改了但仍是「已確認」開頭，
+卻沒有基準版那一行沒有的日期（YYYY-MM-DD）→ 擋。
+比之前去掉 story-map-diagram 自動產生的區塊、空行、行尾空白，以及兩道關的那一行本身。
 基準版沒有這個檔（新 use case、改名）與還沒有 commit 的 repo 不適用；不在 git、或 PRE_COMMIT_FROM_REF
 找不到，印一行說沒比（不算失敗）。
 """
@@ -22,14 +25,18 @@ from checks.project_skeleton import (
     USE_CASE_FILE,
     USE_CASES,
     git,
-    status_line,
 )
 from checks.story_map_diagram import BEGIN_PREFIX, END
 
 FROM_REF_ENV = "PRE_COMMIT_FROM_REF"
-REQUIREMENT_SECTIONS = ("主流程", "例外流程", "畫面")
-# 「畫面確認：」是畫面自己的確認標記，跟確認狀態一樣不算需求內容
-SCREEN_STATUS = re.compile(r"^ {0,3}(?:[-*]\s+)?畫面確認\s*[：:]")
+SCREEN_STATUS = re.compile(r"^ {0,3}(?:[-*]\s+)?畫面確認\s*[：:]\s*(.*?)\s*$")
+# (那一行的名稱, 認那一行的式子, 它管的節)
+GATES = (
+    ("確認狀態", CONFIRMED, ("主流程", "例外流程", "業務規則")),
+    ("畫面確認", SCREEN_STATUS, ("畫面",)),
+)
+REQUIREMENT_SECTIONS = tuple(name for _, _, sections in GATES for name in sections)
+DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 PENDING_EXAMPLE = "待確認（變更：<改了什麼>）"
 RECONFIRMED_EXAMPLE = "已確認（<日期> 使用者「<原話>」）"
 
@@ -71,7 +78,7 @@ def requirement_sections(text):
                         out[name] = []
                         current = out[name]
                 continue
-            if current is not None and (CONFIRMED.match(line) or SCREEN_STATUS.match(line)):
+            if current is not None and any(pattern.match(line) for _, pattern, _ in GATES):
                 continue
         if fence:
             in_fence = not in_fence
@@ -80,29 +87,50 @@ def requirement_sections(text):
     return out
 
 
-def changed_sections(old_text, new_text):
-    old, new = requirement_sections(old_text), requirement_sections(new_text)
-    return [s for s in REQUIREMENT_SECTIONS if old.get(s) != new.get(s)]
+def gate_line(lines, pattern):
+    """fence 外第一行符合 pattern 的 (行號從 0 起, 值)；沒有回傳 (None, None)。"""
+    in_fence = False
+    for i, line in enumerate(lines):
+        if FENCE.match(line):
+            in_fence = not in_fence
+            continue
+        if not in_fence:
+            m = pattern.match(line)
+            if m:
+                return i, m.group(1)
+    return None, None
 
 
-def reconfirm_problem(rel, old_text, new_text):
-    """基準版已確認、需求段落有變、確認狀態值沒變，回傳一行；其餘回傳 None。"""
-    _, old_value = status_line(old_text.lstrip("﻿").splitlines())
-    if old_value is None or not old_value.startswith(CONFIRMED_VALUE):
-        return None
-    i, new_value = status_line(new_text.lstrip("﻿").splitlines())
-    # 新版沒有確認狀態行由確認狀態的檢查擋，這裡不重複報
-    if new_value is None or new_value != old_value:
-        return None
-    changed = changed_sections(old_text, new_text)
-    if not changed:
-        return None
-    return (
-        "已確認的 use case 改了{}，確認狀態沒改：{}:{}（先改成「確認狀態：{}」，"
-        "使用者確認後再改成「確認狀態：{}」）".format(
-            "、".join(changed), rel, i + 1, PENDING_EXAMPLE, RECONFIRMED_EXAMPLE
-        )
-    )
+def reconfirm_problems(rel, old_text, new_text):
+    """每道關：基準版已確認、管的節有變，而那一行沒改或改了卻沒有新日期，各回傳一行。"""
+    old_lines = old_text.lstrip("\ufeff").splitlines()
+    new_lines = new_text.lstrip("\ufeff").splitlines()
+    old_sections, new_sections = requirement_sections(old_text), requirement_sections(new_text)
+    problems = []
+    for label, pattern, names in GATES:
+        _, old_value = gate_line(old_lines, pattern)
+        if old_value is None or not old_value.startswith(CONFIRMED_VALUE):
+            continue
+        changed = [s for s in names if old_sections.get(s) != new_sections.get(s)]
+        if not changed:
+            continue
+        i, new_value = gate_line(new_lines, pattern)
+        where = "use case 改了{}，{}".format("、".join(changed), label)
+        pending = "「{}：{}」".format(label, PENDING_EXAMPLE)
+        reconfirmed = "「{}：{}」".format(label, RECONFIRMED_EXAMPLE)
+        if new_value is None:
+            # 確認狀態那一行不見了由確認狀態的檢查擋，這裡不重複報；畫面確認沒有別的檢查
+            if label == "畫面確認":
+                problems.append("{}那一行拿掉了：{}（改成{}，不要拿掉）".format(where, rel, pending))
+        elif new_value == old_value:
+            problems.append("{}是已確認卻沒改：{}:{}（先改成{}，使用者確認後再改成{}）".format(
+                where, rel, i + 1, pending, reconfirmed))
+        elif new_value.startswith(CONFIRMED_VALUE) and not (
+            set(DATE.findall(new_value)) - set(DATE.findall(old_value))
+        ):
+            problems.append("{}仍是已確認卻沒有新的日期：{}:{}（附使用者確認的日期與原話，寫成{}；"
+                            "還沒確認先改成{}）".format(where, rel, i + 1, reconfirmed, pending))
+    return problems
 
 
 def check(root, report):
@@ -133,6 +161,5 @@ def check(root, report):
         if old.returncode != 0:
             continue
         with open(path, encoding="utf-8", errors="replace") as f:
-            problem = reconfirm_problem(rel, old.stdout, f.read())
-        if problem:
-            report.error(problem)
+            for problem in reconfirm_problems(rel, old.stdout, f.read()):
+                report.error(problem)
