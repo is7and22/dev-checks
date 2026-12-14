@@ -228,9 +228,20 @@ class ReconfirmTest(SkeletonTestCase):
         self.assertEqual(self.assertPasses(), "")
 
     def test_screen_status_line_changed(self):
-        # 畫面確認那一行本身的改動不算畫面變更
+        # 畫面確認那一行本身的改動不算畫面變更：基準版已確認、只改那一行（沒有新日期）也不擋
         self.edit(SCREEN_OPEN, SCREEN)
         self.assertEqual(self.assertPasses(), "")
+        self.commit(SCREEN_CONFIRMED)
+        self.edit(SCREEN, "畫面確認：已確認（2026-12-11 使用者「好」，補說明）", SCREEN_CONFIRMED)
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_screen_status_in_header(self):
+        # 畫面確認寫在檔頭也認
+        base = USE_CASE.replace(SCREEN_OPEN + "\n\n", "").replace(
+            "- 動到的實體與規則：帳號\n", "- 動到的實體與規則：帳號\n- " + SCREEN + "\n")
+        self.commit(base)
+        text = self.edit("| 選人 | 帳號清單 |", "| 選人 | 帳號清單與搜尋 |", base)
+        self.assertRedThenGreen("畫面", text, "畫面確認", "- " + SCREEN, "- " + SCREEN_PENDING)
 
     def test_blank_lines_and_trailing_spaces(self):
         self.edit("1. 選人\n", "1. 選人  \n\n")
