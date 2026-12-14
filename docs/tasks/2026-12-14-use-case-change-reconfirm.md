@@ -1,9 +1,11 @@
 ---
 type: ticket
-status: dispatched
+status: closed
 repo: dev-checks
 session: backend-dc-reconfirm
 dispatched_at: 2026-12-14T17:56:43
+closed_at: 2026-12-14T18:21:37
+closed_sha: b4574b7
 ---
 # 已確認的 use case 改了內容，確認狀態要改成待確認
 
@@ -73,3 +75,4 @@ authorized: 「應該是先改usecase 和確認圖. 但是這時要多一個確�
   - 測試：`tests/test_use_case_reconfirm.py` 39 條，全套綠。逐條關掉規則看會不會紅：日期退回只比有沒有出現過，紅 2 條；拿掉待確認那條，紅 4 條；拿掉畫面退路，紅 1 條
   - 驗收 3：faninsights 主 checkout 用 7c6bed0 跑 `pre-commit run --all-files` 全綠，工作區沒動
   - diff 審查：這輪沒有另開子代理。改動只有三條規則和它們的測試，前兩輪的審查已涵蓋整體設計，這輪改用逐條關掉規則驗證測試
+- 18:21 session-window：結案 backend-dc-reconfirm @ b4574b7
