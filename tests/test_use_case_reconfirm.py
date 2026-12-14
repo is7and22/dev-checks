@@ -90,7 +90,7 @@ class ReconfirmTest(SkeletonTestCase):
         self.assertRedThenGreen("主流程、例外流程、畫面", text)
 
     def test_fenced_content_in_section_counts(self):
-        base = USE_CASE.replace("| 選人 | 帳號清單 |\n", "| 選人 | 帳號清單 |\n\n```\n草圖 A\n## 不是標題\n```\n")
+        base = USE_CASE.replace("| 選人 | 帳號清單 |\n", "| 選人 | 帳號清單 |\n\n```\n## 不是標題\n草圖 A\n```\n")
         self.commit(base)
         text = self.edit("草圖 A", "草圖 B", base)
         self.assertRedThenGreen("畫面", text)
@@ -116,6 +116,13 @@ class ReconfirmTest(SkeletonTestCase):
 
     def test_only_diagram_regenerated(self):
         self.edit('s1["1 選人"]', 's1["1 選人（例 陳顧問）"]')
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_diagram_inside_section_regenerated(self):
+        # 圖被搬進「## 主流程」裡，重產也不算主流程變更
+        base = USE_CASE.replace(DIAGRAM, "").replace("1. 選人\n", "1. 選人\n\n" + DIAGRAM + "\n")
+        self.commit(base)
+        self.edit('s1["1 選人"]', 's1["1 選人（例 陳顧問）"]', base)
         self.assertEqual(self.assertPasses(), "")
 
     def test_diagram_block_removed(self):

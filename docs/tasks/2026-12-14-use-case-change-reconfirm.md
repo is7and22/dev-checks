@@ -57,3 +57,9 @@ authorized: 「應該是先改usecase 和確認圖. 但是這時要多一個確�
 
 ## 進度
 - 17:56 session-window：派出 backend-dc-reconfirm
+- 18:09 backend-dc-reconfirm：完成。新增 `checks/use_case_reconfirm.py`，由 project-skeleton 呼叫，項目不用改設定。基準版用 HEAD，有 `PRE_COMMIT_FROM_REF` 就用它；拿基準版跟工作區檔比，pre-commit 會先收起沒 staged 的改動。需求段落是主流程、例外流程、畫面三節。確認狀態加「待確認」。README 寫明 CI 跑 `--all-files` 時沒東西可比、一定過，要在 CI 抓 `--no-verify` 繞過的 commit 改跑 `--from-ref <主幹> --to-ref HEAD`
+  - 暫定：「畫面確認：」那行不算畫面變更（它是畫面自己的確認標記，標成已確認不該被擋）
+  - 既有測試改三處：錯誤訊息改成三種值；`test_each_file_reported` 原本用「待確認」當壞值，改成「確認中」；setUp 清掉 `PRE_COMMIT_FROM_REF`
+  - 驗收 1、2：`tests/test_use_case_reconfirm.py` 22 條。紅案例（改主流程一步、加一步、改例外、改畫面表一格、三節同時改、fence 內容、from-ref 範圍、partial commit）先斷言紅，同一份改成待確認後斷言綠；把 `reconfirm_problem` 換成恆回 None，8 條紅案例全部失敗。只重產圖（圖在檔頭或在主流程節裡）、改其他節、改畫面確認、只改空白、HEAD 未確認或待確認、新檔、改名，都綠。全套 `python -m unittest discover -s tests -t .` 綠
+  - 驗收 3：faninsights 主 checkout 用暫存設定把 dev-checks 指到本分支 e2c5885，跑 `pre-commit run --all-files -c <暫存設定>`，全綠，工作區沒動
+  - diff 審查：唯讀子代理。本 repo 沒有 CLAUDE.md 與技術 skill，照 ruff 與既有測試審。必修 0。可修 5 條，修了 4 條：圖在節內的排除補測試；fence 內標題的測試改成會紅（兩條都驗過拿掉對應處理就紅）；setUp 清 `PRE_COMMIT_FROM_REF`；README 補「`--root` 要是 repo 根目錄」。沒修 1 條：在「已確認」後面加字就能繞過。這跟單子「確認狀態那一行沒變才紅」一致，要收緊（例：要求出現新日期）交協調裁定。不修建議 2 條交協調：改「業務規則」不擋，單子只列三節；畫面確認還是未確認時，前端補畫面表也會被擋

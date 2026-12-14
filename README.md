@@ -86,6 +86,7 @@ use case 要有確認狀態，而且只收三種值：有 `docs/product/use-case
 - 基準版：有環境變數 `PRE_COMMIT_FROM_REF` 用它，否則用 `HEAD`。commit 時 pre-commit 會先把沒 staged 的改動收起來，工作區就是要 commit 的版本，所以比的是 staged 版與 HEAD
 - 不適用：基準版沒有這個檔（新 use case；改名也當新檔）、repo 還沒有 commit。不在 git 印「不在 git，已確認 use case 的變更沒比」；`PRE_COMMIT_FROM_REF` 找不到印「找不到 PRE_COMMIT_FROM_REF=<值>，已確認 use case 的變更沒比」。兩者都不算失敗
 - CI 跑 `pre-commit run --all-files` 時工作區就是 HEAD，這條沒東西可比，一定過；要在 CI 抓 `--no-verify` 繞過的 commit，改跑 `pre-commit run --from-ref <主幹> --to-ref HEAD`，比的是主幹與 HEAD 的差（中間的 commit 不逐個看）
+- `--root` 要是 repo 根目錄：在 linked worktree 裡 commit 時 hook 帶著 `GIT_DIR`，root 指向子目錄會什麼都比不到
 
 已確認的 use case 不能還有未決問題：同樣有 `docs/product/use-cases/` 就查，檔名格式同上。code fence 外第一行 `確認狀態：`（冒號全形半形都收，前面可以有 `- `；寫在檔頭或某一節裡都認）的值以「已確認」開頭的，有 `## 未決問題` 標題印「已確認的 use case 還有未決問題一節：<檔>:<行>」；第一個 `## ` 之後、code fence 外的內文有「未定」印「已確認的 use case 內文有「未定」：<檔>:<行>」，確認狀態那行本身不查。值不是「已確認」開頭（例「未確認」）或沒有這行的不查。不判斷未決問題的內容。
 

@@ -70,6 +70,8 @@ class SkeletonTestCase(unittest.TestCase):
         self.addCleanup(patcher.stop)
         for k in project_skeleton.REPO_ENV:
             os.environ.pop(k, None)
+        # 在 pre-commit run --from-ref 底下跑測試時，已確認 use case 的變更檢查會拿它當基準版
+        os.environ.pop("PRE_COMMIT_FROM_REF", None)
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = self._tmp.name
         self.root = os.path.join(self.tmp, "proj")
