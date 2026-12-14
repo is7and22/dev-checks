@@ -1,7 +1,9 @@
 ---
 type: ticket
-status: open
+status: dispatched
 repo: dev-checks
+session: backend-dc-reconfirm
+dispatched_at: 2026-12-14T17:56:43
 ---
 # 已確認的 use case 改了內容，確認狀態要改成待確認
 
@@ -54,3 +56,4 @@ authorized: 「應該是先改usecase 和確認圖. 但是這時要多一個確�
 4. 中級：進度有「diff 審查：」一段
 
 ## 進度
+- 17:56 session-window：派出 backend-dc-reconfirm
