@@ -1,10 +1,12 @@
 ---
 type: ticket
-status: dispatched
+status: closed
 session: backend-dc-use-case-scenario-coverage
 repo: dev-checks
 maps_to: [賦能]
 dispatched_at: 2026-12-14T09:14:43
+closed_at: 2026-12-14T09:24:48
+closed_sha: fdb5a5c
 ---
 # project-skeleton：已確認 use case 的主流程與每個例外，都要對到一個標了步驟標籤的場景
 
@@ -74,3 +76,4 @@ authorized: 「驗收應該就是完成使用者確認後的 usecase」「開單
   - 暫定：標在 Feature 層的步驟標籤不分確認狀態一律紅（比單子規則 4 嚴；Feature 層的標籤本來就無效）
   - 暫定：沒套到任何場景的標籤（檔裡沒有場景、空的 Rule、檔尾）不查；理由不能含括號，同「不會失敗：」
   - diff 審查：唯讀子代理，本 repo 沒有項目 CLAUDE.md 與指定技術 skill，照 ruff 與既有測試審。沒有要修的；小問題已修兩項：小寫編號的標籤原本被默默略過，以及全形 ＮＡ 與只寫頓號的理由原本會過。README 範例的 2a、2b 跟 gherkin 範例對齊。另外三項記成上面的暫定
+- 09:24 session-window：結案 backend-dc-use-case-scenario-coverage @ fdb5a5c
