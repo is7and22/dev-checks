@@ -30,10 +30,12 @@ class StepTagTest(unittest.TestCase):
         self.assertEqual(tag("@AC-UC02-２a"), ("AC-UC02", "2a", "@AC-UC02-2a"))
         self.assertEqual(tag("@AC-UC02-Main"), ("AC-UC02", "main", "@AC-UC02-main"))
         self.assertEqual(tag("@AC-UC02-2"), ("AC-UC02", "2", "@AC-UC02-2"))
+        self.assertEqual(tag("@ac-uc02-2a"), ("AC-UC02", "2a", "@AC-UC02-2a"))
+        self.assertEqual(tag("@ＡＣ-UC02-MAIN"), ("AC-UC02", "main", "@AC-UC02-main"))
 
     def test_not_step_tags(self):
         tag = scenario_coverage.step_tag
-        for token in ("@AC-UC02", "@wip", "@AC-UC02-smoke", "@ac-uc02-2a", "@AC-UC02-2a-x"):
+        for token in ("@AC-UC02", "@wip", "@AC-UC02-smoke", "@AC-UC02-2a-x", "@AC-R-2a"):
             with self.subTest(token=token):
                 self.assertIsNone(tag(token))
 
@@ -43,7 +45,8 @@ class StepTagTest(unittest.TestCase):
         self.assertEqual(exemption("- 2b. 擋下(不自動測: 要真的 Google 帳號)。"), "要真的 Google 帳號")
         self.assertIsNone(exemption("- 2b. 擋下"))
         for line in ("- 2b. 擋下（不自動測：）", "- 2b. 擋下（不自動測：  ）", "- 2b. 擋下（不自動測：無）",
-                     "- 2b. 擋下（不自動測：N/A）", "- 2b. 擋下（不自動測：）再說"):
+                     "- 2b. 擋下（不自動測：N/A）", "- 2b. 擋下（不自動測：）再說",
+                     "- 2b. 擋下（不自動測：ＮＡ）", "- 2b. 擋下（不自動測：、）"):
             with self.subTest(line=line):
                 self.assertEqual(exemption(line), "")
 
@@ -172,7 +175,11 @@ class ScenarioCoverageTest(SkeletonTestCase):
 
     def test_fullwidth_and_uppercase(self):
         self.replace(DEACTIVATE, "@XX-UC02-2a\n", "@XX-UC02-2Ａ\n")
-        self.assertOnly("步驟標籤要寫成半形小寫：{}:12 @XX-UC02-2Ａ（改成 @XX-UC02-2a）".format(DEACTIVATE))
+        self.assertOnly("步驟標籤要寫成半形、編號大寫、後綴小寫：{}:12 @XX-UC02-2Ａ（改成 @XX-UC02-2a）".format(DEACTIVATE))
+
+    def test_lowercase_code(self):
+        self.replace(DEACTIVATE, "@XX-UC02-2a\n", "@xx-uc02-2a\n")
+        self.assertOnly("步驟標籤要寫成半形、編號大寫、後綴小寫：{}:12 @xx-uc02-2a（改成 @XX-UC02-2a）".format(DEACTIVATE))
 
     def test_tag_on_examples_counts(self):
         self.replace(DEACTIVATE, "  @XX-UC02-2b @XX-UC02-3a\n", "  @XX-UC02-2b\n")

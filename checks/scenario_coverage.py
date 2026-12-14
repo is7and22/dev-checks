@@ -19,24 +19,24 @@ import re
 import unicodedata
 
 from checks.project_skeleton import H2, USE_CASES, feature_scenarios, git
-from checks.use_case_logic import load_use_cases, reason
+from checks.use_case_logic import load_use_cases
 
-# 去掉 @ 之後先做 NFKC，再認編號與後綴；後綴認得的是 main 或 數字加字母（2、2ab 也收，拿去比對才會報不存在）
-STEP_TAG = re.compile(r"^@([A-Z]+-UC[0-9]+)-([0-9]+[A-Za-z]*|[Mm][Aa][Ii][Nn])$")
+# 先做 NFKC，再不分大小寫認編號與後綴；後綴認得的是 main 或 數字加字母（2、2ab 也收，拿去比對才會報不存在）
+STEP_TAG = re.compile(r"^@([A-Z]+-UC[0-9]+)-([0-9]+[A-Z]*|MAIN)$", re.IGNORECASE)
 MAIN = "main"
 NOT_TESTED = re.compile(r"[（(]\s*不自動測\s*[：:]([^（()）]*)[）)]\s*[。.]?\s*$")
-EMPTY_NOT_TESTED = re.compile(r"[（(]\s*不自動測\s*[：:][\s。；;，,]*[）)]")
+EMPTY_NOT_TESTED = re.compile(r"[（(]\s*不自動測\s*[：:][\s。；;，,、]*[）)]")
 # 理由只寫這些等於沒寫
 PLACEHOLDER_REASONS = {"無", "无", "沒有", "没有", "略", "-", "none", "n/a", "na", "todo", "tbd"}
 EXEMPT_EXAMPLE = "（不自動測：要真的 Google 帳號才走得到）"
 
 
 def step_tag(token):
-    """回傳 (use case 編號, 後綴, 正規寫法)；不是步驟標籤回傳 None。後綴轉成半形小寫。"""
+    """回傳 (use case 編號, 後綴, 正規寫法)；不是步驟標籤回傳 None。編號轉成半形大寫，後綴轉成半形小寫。"""
     m = STEP_TAG.match(unicodedata.normalize("NFKC", token))
     if not m:
         return None
-    code, suffix = m.group(1), m.group(2).lower()
+    code, suffix = m.group(1).upper(), m.group(2).lower()
     return code, suffix, "@{}-{}".format(code, suffix)
 
 
@@ -44,7 +44,7 @@ def exemption(line):
     """回傳 None（沒寫）、""（寫了但沒理由）或理由。"""
     m = NOT_TESTED.search(line)
     if m:
-        text = reason(m.group(1))
+        text = unicodedata.normalize("NFKC", m.group(1)).strip(" \t。；;，,、()")
         return "" if text.lower() in PLACEHOLDER_REASONS else text
     if EMPTY_NOT_TESTED.search(line):
         return ""
@@ -90,7 +90,7 @@ def tag_problems(tags, use_cases):
         code, suffix, canonical = parsed
         where = "{}:{} {}".format(rel, at, token)
         if token != canonical:
-            problems.append("步驟標籤要寫成半形小寫：{}（改成 {}）".format(where, canonical))
+            problems.append("步驟標籤要寫成半形、編號大寫、後綴小寫：{}（改成 {}）".format(where, canonical))
         target = use_cases.get(code)
         if target is None:
             problems.append("步驟標籤指到不存在的 use case：{}（{}/ 沒有 {}-<名稱>.md）".format(where, USE_CASES, code))

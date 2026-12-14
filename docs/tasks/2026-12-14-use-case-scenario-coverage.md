@@ -67,3 +67,10 @@ authorized: 「驗收應該就是完成使用者確認後的 usecase」「開單
 
 ## 進度
 - 09:14 session-window：派出 backend-dc-use-case-scenario-coverage
+- 09:23 backend-dc-use-case-scenario-coverage：完成。新模組 `checks/scenario_coverage.py`，宣告 contracts 時由 project-skeleton 呼叫；`feature_scenarios` 加 `feature_level` 參數（預設不變）；use case 的主流程與例外沿用 `use_case_logic.load_use_cases`。測試 `tests/test_scenario_coverage.py`、範例 `tests/fixtures/scenario-coverage/`、README「場景涵蓋」段。驗收 1–6 各有測試，全部 312 個測試綠
+  - 暫定：只在宣告 contracts 時查（跟 feature 檔的 use case 標記同條件；沒宣告 contracts 的項目沒有 feature 檔，查了已確認的 use case 會全紅）
+  - 暫定：主流程的「不自動測」寫在「## 主流程」標題結尾（單子只說「那一行」，主流程沒有單獨一行）
+  - 暫定：全形、大寫、小寫編號的步驟標籤報「要寫成半形、編號大寫、後綴小寫」並照正規寫法算涵蓋（只正規化不報，文件站若照字面比對會對不到）
+  - 暫定：標在 Feature 層的步驟標籤不分確認狀態一律紅（比單子規則 4 嚴；Feature 層的標籤本來就無效）
+  - 暫定：沒套到任何場景的標籤（檔裡沒有場景、空的 Rule、檔尾）不查；理由不能含括號，同「不會失敗：」
+  - diff 審查：唯讀子代理，本 repo 沒有項目 CLAUDE.md 與指定技術 skill，照 ruff 與既有測試審。沒有要修的；小問題已修兩項：小寫編號的標籤原本被默默略過，以及全形 ＮＡ 與只寫頓號的理由原本會過。README 範例的 2a、2b 跟 gherkin 範例對齊。另外三項記成上面的暫定
