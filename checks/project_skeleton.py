@@ -421,10 +421,11 @@ def line_tags(stripped, lineno):
     return tags
 
 
-def feature_scenarios(text):
+def feature_scenarios(text, feature_level=True):
     """回傳 [(行號, 場景名, [(tag, tag 所在行號)])]。
 
     場景的 tag = Feature 層 + Rule 層 + 場景自己的；Scenario Outline 另加它底下 Examples 的 tag。
+    feature_level=False 時不含 Feature 層的 tag。
     """
     scenarios = []
     feature_tags, rule_tags, pending = [], [], []
@@ -450,7 +451,7 @@ def feature_scenarios(text):
             continue
         kind, name = found
         if kind == "feature":
-            feature_tags, rule_tags, current = pending, [], None
+            feature_tags, rule_tags, current = (pending if feature_level else []), [], None
         elif kind == "rule":
             rule_tags, current = pending, None
         elif kind == "examples":
@@ -901,8 +902,10 @@ def check(root):
     check_use_case_confirmed_test_data(root, report)
     check_use_case_entities(root, report)
     # 延後載入：use_case_logic 從本模組取常數與函式
-    from checks import use_case_logic
+    from checks import scenario_coverage, use_case_logic
     use_case_logic.check(root, report)
+    if "contracts" in optional:
+        scenario_coverage.check(root, report)
 
     lines = readme_lines(root)
     if lines is not None:
