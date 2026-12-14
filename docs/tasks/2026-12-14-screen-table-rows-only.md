@@ -1,9 +1,11 @@
 ---
 type: ticket
-status: dispatched
+status: closed
 repo: dev-checks
 session: backend-dc-screen-rows
 dispatched_at: 2026-12-14T18:46:03
+closed_at: 2026-12-14T18:49:27
+closed_sha: c31ce8f
 ---
 # 重新確認的守衛：「畫面」一節只比表格列
 
@@ -56,3 +58,4 @@ v0.15.0 起「畫面」一節任何一字有變都要重新確認。協調把 fa
   - 驗收 2：協調暫存的 patch 只有 QA-UC02 一段還套得上，其他檔的同樣改動已在 faninsights b0aae61。只套 QA-UC02 到 faninsights 主 checkout：main 版 project-skeleton 擋（QA-UC02:69），本分支 exit 0；跑完 git checkout -- 還原，工作區乾淨
   - 驗收 3：全套 362 條綠。ruff：repo 沒有設定、預設規則原本就有 231 條，改到的兩個檔改前改後都是 11 條
   - diff 審查：風險低，沒開
+- 18:49 session-window：結案 backend-dc-screen-rows @ c31ce8f
