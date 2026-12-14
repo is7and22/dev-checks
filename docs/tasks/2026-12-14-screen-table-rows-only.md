@@ -1,7 +1,9 @@
 ---
 type: ticket
-status: open
+status: dispatched
 repo: dev-checks
+session: backend-dc-screen-rows
+dispatched_at: 2026-12-14T18:46:03
 ---
 # 重新確認的守衛：「畫面」一節只比表格列
 
@@ -46,3 +48,4 @@ v0.15.0 起「畫面」一節任何一字有變都要重新確認。協調把 fa
 3. 全套測試綠
 
 ## 進度
+- 18:46 session-window：派出 backend-dc-screen-rows
