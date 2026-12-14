@@ -1,0 +1,67 @@
+---
+type: ticket
+status: open
+session: backend-dc-use-case-scenario-coverage
+repo: dev-checks
+maps_to: [賦能]
+---
+# project-skeleton：已確認 use case 的主流程與每個例外，都要對到一個標了步驟標籤的場景
+
+主題歸：mini-16 (3)（協調 session 名稱，回報與提問用 SendMessage 傳給它）
+角色：backend
+範圍：`checks/project_skeleton.py`（或同一個 hook 底下的新模組，例 `checks/use_case_logic.py` 旁邊另開一個）加一條檢查、`tests/` 對應測試與故意寫壞的範例檔、README 的 project-skeleton 一節寫標籤格式與範例
+對應：賦能（開發者工具，使用者看不到）
+風險：中（既有項目第一次紅；引用的項目要升 tag 才生效，faninsights 補標籤另開單）
+
+## 一句話
+
+驗收就是使用者確認過的 use case。要讓文件站逐條標「通過、沒過、沒有測試」，每一條都要對得到會跑的場景。現在 feature 檔只標整份 use case（`@AC-UC02`），use case 寫了某個例外、場景卻漏掉，沒有任何檢查會紅。加一條檢查，用步驟標籤把兩邊對起來。
+
+authorized: 「驗收應該就是完成使用者確認後的 usecase」「開單.內容是：文件站採用 Starlight，「怎麼驗收」改成逐條列 use case；feature 場景補標到步驟；dev-checks 加上「每一條都要對到場景」的檢查。」（2026-12-14，使用者對協調 mini-16）
+
+## 資訊與規則
+
+標籤格式（feature 檔，場景或 Rule 那一層）：
+
+- `@<use case 編號>-main`：主流程，例 `@AC-UC02-main`
+- `@<use case 編號>-<例外編號>`：例外，例 `@AC-UC02-2a`
+- 標在 Feature 那一層的步驟標籤不算，因為它會套到整份檔的每個場景，等於沒對
+
+規則：
+
+1. 例外流程「確認狀態：已確認」的 use case：主流程要有至少一個場景標 `-main`，例外流程的每一條（na.、nb.…）要有至少一個場景標對應的標籤
+2. 某一條真的不做自動測試，在 use case 那一行的結尾寫「（不自動測：<理由>）」，理由不能空。例如要真的 Google 帳號才走得到的流程
+3. 標籤指到不存在的 use case 或例外要紅，例如 `@AC-UC02-9z`
+4. 沒確認的 use case 不查，但規則 3 照查
+5. 錯誤訊息要寫出哪一份 use case、哪一條、該加什麼標籤，或寫「不自動測」的格式
+
+沿用既有的程式：feature 解析已經有 `feature_scenarios`；use case 的主流程與例外怎麼讀，沿用 `use_case_logic.py` 讀「na.」的寫法，不要另寫一份。
+
+實際路徑：開發者 commit → pre-commit project-skeleton → 讀 `docs/product/use-cases/*.md` 與 git 追蹤的 `*.feature`
+寫入端：無（唯讀檢查）
+驗收分派：執行者自驗
+手冊：不適用（開發者工具）
+資源：手機 無；頻道 無；併主幹 照收尾規則；閘門 無；等 無
+
+## 最容易漏的地方
+
+- 把 Feature 層的標籤算進去：整份檔標一個 `@AC-UC02-2a`，所有場景都會「對到」，檢查永遠綠，也沒有錯誤訊息。測試要有一個範例是只在 Feature 層標，必須紅
+- 「不自動測」的理由寫成空白或只寫「無」也過了
+- 例外編號大小寫或全形字（`2Ａ`）沒處理，導致對不到又看不懂為什麼
+
+## 不要做
+
+- 不改既有四條 use case 邏輯檢查的行為
+- 不打 tag（由協調決定）
+- 不改任何項目
+
+## 驗收
+
+1. 範例：已確認的 use case 有 2a、2b，場景只標了 `-main` 與 `-2a` → 紅，訊息指出 2b
+2. 同上，2b 寫了「（不自動測：要真的 Google 帳號）」→ 綠；理由空白 → 紅
+3. 只在 Feature 層標 `@X-UC01-2a` → 紅
+4. 標籤 `@X-UC01-9z` 指到不存在的例外 → 紅，就算那份 use case 沒確認
+5. 沒確認的 use case 少了標籤 → 綠
+6. 既有測試全綠，README 有格式與範例
+
+## 進度
