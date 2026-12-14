@@ -128,8 +128,9 @@ GOAL_LEVEL_EXAMPLE = "- 目標層級：使用者目標（理由）"
 # 「確認狀態：已確認…」的 use case 表示可以開工，不能還有「## 未決問題」一節或「未定」字樣
 CONFIRMED = re.compile(r"^ {0,3}(?:[-*]\s+)?確認狀態\s*[：:]\s*(.*?)\s*$")
 CONFIRMED_VALUE = "已確認"
-# 確認狀態的值只收這些開頭；其他寫法（例「內容已確認」）會繞過三條已確認檢查，一律擋
-STATUS_VALUES = (CONFIRMED_VALUE, "未確認")
+# 確認狀態的值只收這些開頭；其他寫法（例「內容已確認」）會繞過三條已確認檢查，一律擋。
+# 「待確認」：已確認的 use case 改了需求段落、等使用者再確認（use_case_reconfirm）
+STATUS_VALUES = (CONFIRMED_VALUE, "未確認", "待確認")
 STATUS_SHOWN = 30
 OPEN_SECTION = re.compile(r"^ {0,3}##\s+未決問題\s*#*\s*$")
 UNDECIDED = "未定"
@@ -902,8 +903,9 @@ def check(root):
     check_use_case_confirmed_test_data(root, report)
     check_use_case_entities(root, report)
     # 延後載入：use_case_logic 從本模組取常數與函式
-    from checks import scenario_coverage, use_case_logic
+    from checks import scenario_coverage, use_case_logic, use_case_reconfirm
     use_case_logic.check(root, report)
+    use_case_reconfirm.check(root, report)
     if "contracts" in optional:
         scenario_coverage.check(root, report)
 

@@ -1056,7 +1056,7 @@ class UseCaseConfirmedOpenTest(SkeletonTestCase):
                 if value == "未確認":
                     self.assertEqual((code, out), (0, ""))
                 else:
-                    self.assertIn("確認狀態要寫「已確認」或「未確認」開頭：", out)
+                    self.assertIn("確認狀態要寫「已確認」或「未確認」或「待確認」開頭：", out)
 
     def test_status_line_inside_fence_ignored(self):
         self.write(
@@ -1301,7 +1301,7 @@ class UseCaseEntitiesTest(SkeletonTestCase):
 
 
 class UseCaseStatusValueTest(SkeletonTestCase):
-    """「確認狀態：」的值只能是「已確認」或「未確認」開頭，其他寫法會繞過已確認的檢查。"""
+    """「確認狀態：」的值只能是「已確認」或「未確認」或「待確認」開頭，其他寫法會繞過已確認的檢查。"""
 
     DIR = "docs/product/use-cases/"
     GOAL = "- 目標層級：使用者目標（做完）\n"
@@ -1315,11 +1315,11 @@ class UseCaseStatusValueTest(SkeletonTestCase):
             with self.subTest(value=value):
                 rel = self.use_case("- 確認狀態：" + value)
                 self.assertFailsWith(
-                    "確認狀態要寫「已確認」或「未確認」開頭：{}:4（寫的是「{}」）".format(rel, value)
+                    "確認狀態要寫「已確認」或「未確認」或「待確認」開頭：{}:4（寫的是「{}」）".format(rel, value)
                 )
 
     def test_allowed_values_pass(self):
-        for value in ("未確認", "未確認（使用者還沒看）", "已確認（2026-12-10 使用者「可以」）"):
+        for value in ("未確認", "未確認（使用者還沒看）", "待確認（變更：第 2 步改寫）", "已確認（2026-12-10 使用者「可以」）"):
             with self.subTest(value=value):
                 self.use_case("確認狀態: " + value)
                 self.write("docs/product/domain-model.md", ACCOUNT_MODEL)
@@ -1337,7 +1337,7 @@ class UseCaseStatusValueTest(SkeletonTestCase):
     def test_no_status_line_fails(self):
         rel = self.use_case("")
         self.assertFailsWith(
-            "缺確認狀態：{}（code fence 外加一行「- 確認狀態：未確認」，值用「已確認」或「未確認」開頭）".format(rel)
+            "缺確認狀態：{}（code fence 外加一行「- 確認狀態：未確認」，值用「已確認」或「未確認」或「待確認」開頭）".format(rel)
         )
 
     def test_only_first_line_counts(self):
@@ -1352,7 +1352,7 @@ class UseCaseStatusValueTest(SkeletonTestCase):
 
     def test_each_file_reported(self):
         a = self.use_case("確認狀態：內容已確認", "XX-UC01-一.md")
-        b = self.use_case("確認狀態：待確認", "XX-UC02-二.md")
+        b = self.use_case("確認狀態：確認中", "XX-UC02-二.md")
         self.use_case("確認狀態：未確認", "XX-UC03-三.md")
         out = self.assertFailsWith(a, b)
         self.assertNotIn("XX-UC03", out)

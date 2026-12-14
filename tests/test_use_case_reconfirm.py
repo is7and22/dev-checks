@@ -1,0 +1,180 @@
+"""project-skeleton：已確認的 use case 改了需求段落，確認狀態也要改（checks/use_case_reconfirm.py）。"""
+
+import os
+import shutil
+import unittest
+
+from tests.test_project_skeleton import ACCOUNT_MODEL, SkeletonTestCase, git, run
+
+REL = "docs/product/use-cases/XX-UC01-一.md"
+STATUS = "確認狀態：已確認（2026-12-10 使用者「可以」）"
+PENDING = "確認狀態：待確認（變更：第 2 步改寫）"
+DIAGRAM = (
+    "<!-- story-map-diagram：自動產生，不要手改。更新：STORY_MAP_DIAGRAM_WRITE=1 pre-commit run story-map-diagram --all-files -->\n"
+    "```mermaid\nflowchart TD\n  s1[\"1 選人\"]\n```\n\n圖例：粗黑框是主流程的步驟\n"
+    "<!-- /story-map-diagram -->\n"
+)
+USE_CASE = (
+    "# XX-UC01 一\n\n"
+    "- 目標層級：使用者目標（做完）\n"
+    "- 動到的實體與規則：帳號\n\n"
+    + DIAGRAM
+    + "\n## 主流程\n\n"
+    "1. 選人\n"
+    "2. 送出（不會失敗：測試範例）\n\n"
+    "## 例外流程\n\n"
+    + STATUS + "\n\n"
+    "- 1a. 找不到人 → 提示建帳號\n\n"
+    "## 畫面\n\n"
+    "畫面確認：未確認\n\n"
+    "| 畫面 | 內容 |\n|---|---|\n| 選人 | 帳號清單 |\n\n"
+    "## 測試資料\n\n"
+    "- 帳號一個\n"
+)
+MESSAGE = (
+    "已確認的 use case 改了{}，確認狀態沒改：" + REL + ":{}（先改成「確認狀態：待確認（變更：<改了什麼>）」，"
+    "使用者確認後再改成「確認狀態：已確認（<日期> 使用者「<原話>」）」）"
+)
+
+
+def status_line(text):
+    return text.splitlines().index(STATUS) + 1
+
+
+class ReconfirmTest(SkeletonTestCase):
+    def setUp(self):
+        super().setUp()
+        self.write("docs/product/domain-model.md", ACCOUNT_MODEL)
+        self.commit(USE_CASE)
+
+    def commit(self, text):
+        self.write(REL, text)
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", "c")
+
+    def edit(self, old, new, text=None):
+        text = USE_CASE if text is None else text
+        self.assertIn(old, text)
+        self.write(REL, text.replace(old, new, 1))
+        return text.replace(old, new, 1)
+
+    def assertRedThenGreen(self, sections, text):
+        """改了需求段落而確認狀態沒動 → 紅；同一份把確認狀態改成待確認 → 綠。"""
+        self.assertFailsWith(MESSAGE.format(sections, status_line(text)))
+        self.edit(STATUS, PENDING, text)
+        self.assertEqual(self.assertPasses(), "")
+
+    # 會紅（每條都接著看它改成待確認後轉綠）
+
+    def test_main_flow_step_changed(self):
+        text = self.edit("2. 送出（", "2. 確認後送出（")
+        self.assertRedThenGreen("主流程", text)
+
+    def test_main_flow_step_added(self):
+        text = self.edit("1. 選人\n", "1. 選人\n2. 選角色（不會失敗：測試範例）\n").replace("2. 送出", "3. 送出")
+        self.write(REL, text)
+        self.assertRedThenGreen("主流程", text)
+
+    def test_exception_changed(self):
+        text = self.edit("提示建帳號", "提示同步帳號")
+        self.assertRedThenGreen("例外流程", text)
+
+    def test_screen_table_cell_changed(self):
+        text = self.edit("| 選人 | 帳號清單 |", "| 選人 | 帳號清單與搜尋 |")
+        self.assertRedThenGreen("畫面", text)
+
+    def test_several_sections_listed(self):
+        text = self.edit("提示建帳號", "提示同步帳號")
+        text = self.edit("| 選人 | 帳號清單 |", "| 選人 | 帳號清單與搜尋 |", text)
+        text = self.edit("1. 選人", "1. 選人（例 陳顧問）", text)
+        self.assertRedThenGreen("主流程、例外流程、畫面", text)
+
+    def test_fenced_content_in_section_counts(self):
+        base = USE_CASE.replace("| 選人 | 帳號清單 |\n", "| 選人 | 帳號清單 |\n\n```\n草圖 A\n## 不是標題\n```\n")
+        self.commit(base)
+        text = self.edit("草圖 A", "草圖 B", base)
+        self.assertRedThenGreen("畫面", text)
+
+    def test_from_ref_compares_range(self):
+        # CI：pre-commit run --from-ref <主幹> --to-ref HEAD，抓得到用 --no-verify 繞過 commit 的
+        self.commit(USE_CASE.replace("提示建帳號", "提示同步帳號"))
+        os.environ["PRE_COMMIT_FROM_REF"] = "HEAD~1"
+        self.assertFailsWith(MESSAGE.format("例外流程", status_line(USE_CASE)))
+        self.commit(USE_CASE.replace("提示建帳號", "提示同步帳號").replace(STATUS, PENDING))
+        self.assertEqual(self.assertPasses(), "")
+
+    # 會過
+
+    def test_unchanged_passes(self):
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_reconfirmed_passes(self):
+        self.edit("提示建帳號", "提示同步帳號")
+        self.edit(STATUS, "確認狀態：已確認（2026-12-14 使用者「好」）",
+                  USE_CASE.replace("提示建帳號", "提示同步帳號"))
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_only_diagram_regenerated(self):
+        self.edit('s1["1 選人"]', 's1["1 選人（例 陳顧問）"]')
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_diagram_block_removed(self):
+        self.edit(DIAGRAM, "")
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_other_sections_changed(self):
+        text = self.edit("- 帳號一個", "- 帳號兩個")
+        self.edit("- 動到的實體與規則：帳號\n", "- 動到的實體與規則：帳號\n- 觸發事件：要加人\n", text)
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_screen_status_line_changed(self):
+        self.edit("畫面確認：未確認", "畫面確認：已確認（2026-12-14 使用者「好」）")
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_blank_lines_and_trailing_spaces(self):
+        self.edit("1. 選人\n", "1. 選人  \n\n")
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_head_unconfirmed_not_checked(self):
+        for value in ("未確認", "待確認（變更：第 2 步改寫）"):
+            with self.subTest(value=value):
+                base = USE_CASE.replace(STATUS, "確認狀態：" + value)
+                self.commit(base)
+                self.edit("提示建帳號", "提示同步帳號", base)
+                self.assertEqual(self.assertPasses(), "")
+
+    def test_new_file_not_applicable(self):
+        rel = "docs/product/use-cases/XX-UC02-二.md"
+        self.write(rel, USE_CASE.replace("XX-UC01", "XX-UC02"))
+        self.assertEqual(self.assertPasses(), "")
+        git(self.root, "add", "-A")
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_renamed_file_not_applicable(self):
+        git(self.root, "mv", REL, "docs/product/use-cases/XX-UC01-改名.md")
+        self.write("docs/product/use-cases/XX-UC01-改名.md", USE_CASE.replace("提示建帳號", "提示同步帳號"))
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_partial_commit_uses_working_tree(self):
+        # pre-commit 會先收起沒 staged 的改動；工作區已是要 commit 的版本，staged 與否不影響
+        self.edit("提示建帳號", "提示同步帳號")
+        git(self.root, "add", "-A")
+        self.assertFailsWith(MESSAGE.format("例外流程", status_line(USE_CASE)))
+
+    def test_bad_from_ref_noted(self):
+        os.environ["PRE_COMMIT_FROM_REF"] = "no-such-ref"
+        self.edit("提示建帳號", "提示同步帳號")
+        code, out = run(self.root)
+        self.assertEqual((code, out), (0, "找不到 PRE_COMMIT_FROM_REF=no-such-ref，已確認 use case 的變更沒比\n"))
+
+    def test_not_in_git_noted(self):
+        shutil.rmtree(os.path.join(self.root, ".git"))
+        os.environ["GIT_CEILING_DIRECTORIES"] = os.path.dirname(self.root)
+        self.edit("提示建帳號", "提示同步帳號")
+        code, out = run(self.root)
+        self.assertEqual(code, 0, out)
+        self.assertIn("不在 git，已確認 use case 的變更沒比\n", out)
+
+
+if __name__ == "__main__":
+    unittest.main()
