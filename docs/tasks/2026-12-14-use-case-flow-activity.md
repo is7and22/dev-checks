@@ -1,8 +1,10 @@
 ---
 type: ticket
-status: open
+status: dispatched
 repo: dev-checks
 maps_to: [賦能]
+session: backend-dc-flow-activity
+dispatched_at: 2026-12-14T16:15:18
 ---
 # use case 流程圖改成活動圖畫法：分岔畫菱形、線上寫條件、加圖例
 
@@ -59,3 +61,4 @@ authorized: 使用者看 AC-UC02 的流程圖問「這邊的表示方法我看�
 5. 全部測試綠
 
 ## 進度
+- 16:15 session-window：派出 backend-dc-flow-activity
