@@ -67,6 +67,7 @@ UC02 = """\
 
 - 4a. 帳號名稱已存在 → 不建立，提示「帳號 X 已經存在」
 - 2a. 兩次密碼不同 → 不能送出
+- 2b. email 不是公司網域（例 "a@b.com"）→ 提示 <換一個>
 
 ## 業務規則
 
@@ -148,20 +149,44 @@ flowchart TD
   s3["3 管理員送出"]
   s4["4 系統建立帳號"]
   E(["完成：新帳號能登入"])
-  x2a["2a 兩次密碼不同<br/>不能送出"]
-  x4a["4a 帳號名稱已存在<br/>不建立，提示「帳號 X 已經存在」"]
-  S --> s1 --> s2 --> s3 --> s4 --> E
-  s2 -.-> x2a
-  s4 -.-> x4a
+  d2a{"兩次密碼不同？"}
+  x2a["2a 不能送出"]
+  d2b{"email 不是公司網域（例 #quot;a@b.com#quot;）？"}
+  x2b["2b 提示 #lt;換一個#gt;"]
+  d4a{"帳號名稱已存在？"}
+  x4a["4a 不建立，提示「帳號 X 已經存在」"]
+  S --> s1
+  s1 --> s2
+  s2 --> d2a
+  d2a -->|是| x2a
+  d2a -->|否| d2b
+  d2b -->|是| x2b
+  d2b -->|否| s3
+  s3 --> s4
+  s4 --> d4a
+  d4a -->|是| x4a
+  d4a -->|否| E
   classDef main stroke:#000,stroke-width:2px
-  classDef ex fill:#f2f2f2,stroke:#737373,stroke-dasharray:5 3
+  classDef ex fill:#f2f2f2,stroke:#737373
   class s1,s2,s3,s4 main
-  class x2a,x4a ex
+  class x2a,x2b,x4a ex
 ```
+
+圖例：粗黑框是主流程的步驟；菱形是例外的條件，「是」走到灰框，「否」往下接下一個條件或下一步；灰框是例外的處理，前面是例外編號
 <!-- /story-map-diagram -->
 
 ## 主流程
 """
+
+
+def edges(flow):
+    """flowchart 裡的邊：{(起點, 標籤, 終點)}。"""
+    out = set()
+    for line in flow.split("\n"):
+        m = re.fullmatch(r"\s*(\w+) -->(?:\|(.+?)\|)? (\w+)", line)
+        if m:
+            out.add(m.groups())
+    return out
 
 
 def git(cwd, *args):
@@ -394,6 +419,14 @@ class StoryMapDiagramTest(unittest.TestCase):
         text = self.read(UC02_REL)
         self.assertIn("- 完成後狀態：新帳號能登入\n\n<!-- story-map-diagram：", text)
         self.assertIn(FLOW, text)
+        # 同一步兩個例外依字母串菱形，沒有例外的步直接接下一步；少一條或接錯都會紅
+        self.assertEqual(edges(text), {
+            ("S", None, "s1"), ("s1", None, "s2"),
+            ("s2", None, "d2a"), ("d2a", "是", "x2a"), ("d2a", "否", "d2b"),
+            ("d2b", "是", "x2b"), ("d2b", "否", "s3"),
+            ("s3", None, "s4"),
+            ("s4", None, "d4a"), ("d4a", "是", "x4a"), ("d4a", "否", "E"),
+        })
         # 沒有主流程段的 use case 不動
         self.assertEqual(self.read("docs/product/use-cases/AC-UC09-登入後台.md"), USE_CASE_FILES["AC-UC09-登入後台.md"])
 
@@ -412,6 +445,11 @@ class StoryMapDiagramTest(unittest.TestCase):
     def test_escape(self):
         self.assertEqual(story_map_diagram.escape('a "b" <c> & `d`'), "a #quot;b#quot; #lt;c#gt; #amp; 'd'")
         self.assertEqual(story_map_diagram.escape(""), "（空）")
+
+    def test_question_mark_not_doubled(self):
+        self.assertEqual(story_map_diagram.question("帳號已存在"), "帳號已存在？")
+        self.assertEqual(story_map_diagram.question("帳號已存在？"), "帳號已存在？")
+        self.assertEqual(story_map_diagram.question("exists?"), "exists?")
 
     # ---------- check 與 write ----------
 
@@ -452,7 +490,7 @@ class StoryMapDiagramTest(unittest.TestCase):
 
     def test_hand_edited_flow_fails(self):
         run(self.root, "--write")
-        self.write(UC02_REL, self.read(UC02_REL).replace("s2 -.-> x2a", "s3 -.-> x2a"))
+        self.write(UC02_REL, self.read(UC02_REL).replace("d2a -->|否| d2b", "d2a -->|否| s3"))
         code, out = run(self.root)
         self.assertEqual(code, 1, out)
         self.assertIn(UC02_REL, out)

@@ -62,3 +62,7 @@ authorized: 使用者看 AC-UC02 的流程圖問「這邊的表示方法我看�
 
 ## 進度
 - 16:15 session-window：派出 backend-dc-flow-activity
+- 16:18 backend-dc-flow-activity：第二層改成活動圖畫法。步 n 有例外時，步 n 與下一步之間依字母串菱形「<條件>？」，「是」接灰框「<編號> <結果>」，「否」接下一個菱形或下一步；灰框不畫結束或接回的線。邊改成一行一條。圖下一行圖例，放在區塊裡、mermaid fence 之後
+- 16:18 backend-dc-flow-activity：驗收 1：範例 UC02 加 2b（同一步兩個例外，3 沒有例外），測試用集合逐條比對 11 條邊；手改 `d2a -->|否|` 接到 s3 的測試會紅。驗收 2：2b 條件含括號、引號、`<>`，用 mermaid-cli 12 渲染成功。驗收 3：圖例在 BEGIN/END 之間，既有的寫兩次測試照樣通過。驗收 4：faninsights 的複本試產 AC-UC02（沒有提交），2 之後接兩個菱形「兩次密碼不同或是空的？」「email 是公司網域？」，「是」各接處理框，「否」往下到 3，跟單子寫的路徑一致；mermaid-cli 渲染成功，截圖交給協調。驗收 5：313 個測試綠
+- 16:18 backend-dc-flow-activity：暫定：灰框改實線（原本的虛線就是使用者看不懂的地方；圖例寫明灰框是處理）。暫定：條件已經以「？」或「?」結尾就不再加
+- 16:18 backend-dc-flow-activity：風險低，沒有開 diff 審查；ruff 這台沒裝、repo 也沒設，沒有跑

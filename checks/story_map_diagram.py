@@ -4,8 +4,8 @@
 use case 檔名與 feature 檔的場景數，畫成故事地圖格子，寫成 `docs/product/story-map.svg`；
 story-map.md 的圖區塊只放指到它的一行。
 
-第二層：每份 use case 檔的主流程與例外流程畫成 Mermaid flowchart TD，寫進該檔「## 主流程」
-之前的圖區塊。沒有主流程段的 use case 檔略過。
+第二層：每份 use case 檔的主流程與例外流程畫成 Mermaid flowchart TD（活動圖畫法：例外畫成菱形分岔），
+寫進該檔「## 主流程」之前的圖區塊，圖下一行圖例。沒有主流程段的 use case 檔略過。
 
 預設 check 模式：算出來的跟檔案不同、或區塊與 SVG 不在，就失敗並印出更新指令。`--write`
 （或環境變數 STORY_MAP_DIAGRAM_WRITE=1）才寫檔。沒有 story-map.md 的項目直接通過。
@@ -81,8 +81,10 @@ FLOW_FRONTMATTER = (
 )
 FLOW_CLASS_DEFS = (
     ("main", "stroke:#000,stroke-width:2px"),
-    ("ex", "fill:#f2f2f2,stroke:#737373,stroke-dasharray:5 3"),
+    ("ex", "fill:#f2f2f2,stroke:#737373"),
 )
+FLOW_LEGEND = ("圖例：粗黑框是主流程的步驟；菱形是例外的條件，「是」走到灰框，「否」往下接下一個條件或下一步；"
+               "灰框是例外的處理，前面是例外編號")
 
 
 class StoryMapError(Exception):
@@ -525,20 +527,39 @@ def use_case_flow(rel, code, name, lines):
         out.append(INDENT + 's{}["{} {}"]'.format(n, n, escape(text)))
     out.append(INDENT + 'E(["{}"])'.format(end))
     for (step, letter, cause, result), xid in zip(exceptions, ids):
-        label = "{}{} {}".format(step, letter, escape(cause))
+        out.append(INDENT + 'd{}{}{{"{}"}}'.format(step, letter, question(cause)))
+        label = "{}{}".format(step, letter)
         if result:
-            label += "<br/>{}".format(escape(result))
+            label += " {}".format(escape(result))
         out.append(INDENT + '{}["{}"]'.format(xid, label))
-    out.append(INDENT + " --> ".join(["S"] + ["s{}".format(n) for n, _ in steps] + ["E"]))
-    for (step, _, _, _), xid in zip(exceptions, ids):
-        out.append(INDENT + "s{} -.-> {}".format(step, xid))
+    # 步 n 之後依字母串菱形：是→處理框，否→下一個菱形，最後一個否→下一步（或完成）
+    nodes = ["s{}".format(n) for n, _ in steps] + ["E"]
+    out.append(INDENT + "S --> s{}".format(steps[0][0]))
+    for k, (n, _) in enumerate(steps):
+        decisions = [(s, l) for s, l, _, _ in exceptions if s == n]
+        if not decisions:
+            out.append(INDENT + "s{} --> {}".format(n, nodes[k + 1]))
+            continue
+        out.append(INDENT + "s{} --> d{}{}".format(n, *decisions[0]))
+        for j, (s, l) in enumerate(decisions):
+            out.append(INDENT + "d{}{} -->|是| x{}{}".format(s, l, s, l))
+            nxt = "d{}{}".format(*decisions[j + 1]) if j + 1 < len(decisions) else nodes[k + 1]
+            out.append(INDENT + "d{}{} -->|否| {}".format(s, l, nxt))
     for cls, style in FLOW_CLASS_DEFS:
         out.append(INDENT + "classDef {} {}".format(cls, style))
     out.append(INDENT + "class {} main".format(",".join("s{}".format(n) for n, _ in steps)))
     if ids:
         out.append(INDENT + "class {} ex".format(",".join(ids)))
     out.append("```")
+    out.append("")
+    out.append(FLOW_LEGEND)
     return out
+
+
+def question(cause):
+    """菱形的字：條件加「？」；原本就以問號結尾的不重複加。"""
+    text = escape(cause)
+    return text if text.endswith(("？", "?")) else text + "？"
 
 
 def main_flow_insert_at(lines):
