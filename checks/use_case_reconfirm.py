@@ -5,10 +5,12 @@
 - 工作區檔：pre-commit 跑 hook 前會把沒 staged 的改動先收起來，工作區就是要 commit 的版本
 
 兩道關，各管各的節（`## ` 標題以節名開頭，到下一個 `# ` 或 `## ` 為止）：
-- 「確認狀態：」管主流程、例外流程、業務規則
+- 「確認狀態：」管主流程、例外流程、業務規則；基準版沒有「畫面確認：」那一行時也管畫面
 - 「畫面確認：」管畫面
 基準版那一行是「已確認」開頭、它管的節有變，而那一行的值沒變 → 擋；值改了但仍是「已確認」開頭，
-卻沒有基準版那一行沒有的日期（YYYY-MM-DD）→ 擋。
+卻沒有新的日期 → 擋。基準版那一行是「待確認」開頭、新值改回「已確認」開頭，卻沒有新的日期 → 擋
+（不看節有沒有變：這一步是使用者確認的紀錄）。
+新的日期：新值裡某個 YYYY-MM-DD 出現的次數比基準版那一行多（同一天再確認，同一個日期多寫一次就算）。
 比之前去掉 story-map-diagram 自動產生的區塊、空行、行尾空白，以及兩道關的那一行本身。
 基準版沒有這個檔（新 use case、改名）與還沒有 commit 的 repo 不適用；不在 git、或 PRE_COMMIT_FROM_REF
 找不到，印一行說沒比（不算失敗）。
@@ -16,6 +18,7 @@
 
 import os
 import re
+from collections import Counter
 
 from checks.project_skeleton import (
     CONFIRMED,
@@ -37,6 +40,8 @@ GATES = (
 )
 REQUIREMENT_SECTIONS = tuple(name for _, _, sections in GATES for name in sections)
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+PENDING_VALUE = "待確認"
+SCREEN_SECTION = "畫面"
 PENDING_EXAMPLE = "待確認（變更：<改了什麼>）"
 RECONFIRMED_EXAMPLE = "已確認（<日期> 使用者「<原話>」）"
 
@@ -101,23 +106,43 @@ def gate_line(lines, pattern):
     return None, None
 
 
+def has_new_date(old_value, new_value):
+    """新值裡有某個日期出現的次數比基準版多。"""
+    return bool(Counter(DATE.findall(new_value)) - Counter(DATE.findall(old_value)))
+
+
 def reconfirm_problems(rel, old_text, new_text):
-    """每道關：基準版已確認、管的節有變，而那一行沒改或改了卻沒有新日期，各回傳一行。"""
+    """每道關各回傳一行：
+    - 基準版已確認、管的節有變，而那一行沒改，或改了仍是已確認卻沒有新日期
+    - 基準版待確認、新值改回已確認卻沒有新日期
+    """
     old_lines = old_text.lstrip("\ufeff").splitlines()
     new_lines = new_text.lstrip("\ufeff").splitlines()
     old_sections, new_sections = requirement_sections(old_text), requirement_sections(new_text)
+    # 基準版沒有畫面確認那一行：畫面退回由確認狀態管
+    no_screen_status = gate_line(old_lines, SCREEN_STATUS)[1] is None
     problems = []
     for label, pattern, names in GATES:
+        if pattern is CONFIRMED and no_screen_status:
+            names = names + (SCREEN_SECTION,)
         _, old_value = gate_line(old_lines, pattern)
-        if old_value is None or not old_value.startswith(CONFIRMED_VALUE):
+        if old_value is None:
+            continue
+        i, new_value = gate_line(new_lines, pattern)
+        pending = "「{}：{}」".format(label, PENDING_EXAMPLE)
+        reconfirmed = "「{}：{}」".format(label, RECONFIRMED_EXAMPLE)
+        if old_value.startswith(PENDING_VALUE):
+            if (new_value is not None and new_value.startswith(CONFIRMED_VALUE)
+                    and not has_new_date(old_value, new_value)):
+                problems.append("{}從待確認改回已確認卻沒有新的日期：{}:{}（附使用者確認的日期與原話，寫成{}）".format(
+                    label, rel, i + 1, reconfirmed))
+            continue
+        if not old_value.startswith(CONFIRMED_VALUE):
             continue
         changed = [s for s in names if old_sections.get(s) != new_sections.get(s)]
         if not changed:
             continue
-        i, new_value = gate_line(new_lines, pattern)
         where = "use case 改了{}，{}".format("、".join(changed), label)
-        pending = "「{}：{}」".format(label, PENDING_EXAMPLE)
-        reconfirmed = "「{}：{}」".format(label, RECONFIRMED_EXAMPLE)
         if new_value is None:
             # 確認狀態那一行不見了由確認狀態的檢查擋，這裡不重複報；畫面確認沒有別的檢查
             if label == "畫面確認":
@@ -125,9 +150,7 @@ def reconfirm_problems(rel, old_text, new_text):
         elif new_value == old_value:
             problems.append("{}是已確認卻沒改：{}:{}（先改成{}，使用者確認後再改成{}）".format(
                 where, rel, i + 1, pending, reconfirmed))
-        elif new_value.startswith(CONFIRMED_VALUE) and not (
-            set(DATE.findall(new_value)) - set(DATE.findall(old_value))
-        ):
+        elif new_value.startswith(CONFIRMED_VALUE) and not has_new_date(old_value, new_value):
             problems.append("{}仍是已確認卻沒有新的日期：{}:{}（附使用者確認的日期與原話，寫成{}；"
                             "還沒確認先改成{}）".format(where, rel, i + 1, reconfirmed, pending))
     return problems

@@ -147,6 +147,71 @@ class ReconfirmTest(SkeletonTestCase):
         self.edit(STATUS, "確認狀態：已確認（2026-12-10 使用者「可以」，補走過的例子）")
         self.assertEqual(self.assertPasses(), "")
 
+    def test_same_day_reconfirm_counts_occurrences(self):
+        # 基準版已有今天的日期：同一個日期多寫一次才算新的
+        base = USE_CASE.replace(STATUS, "確認狀態：已確認（2026-12-14 使用者「可以」）")
+        self.commit(base)
+        text = self.edit("提示建帳號", "提示同步帳號", base)
+        value = "確認狀態：已確認（2026-12-14 使用者「可以」，1a 改寫）"
+        text = self.edit("確認狀態：已確認（2026-12-14 使用者「可以」）", value, text)
+        self.assertFailsWith(message(NO_DATE, "例外流程", text, line=value))
+        self.edit(value, "確認狀態：已確認（2026-12-14 使用者「可以」；2026-12-14 使用者「好」，1a 改寫）", text)
+        self.assertEqual(self.assertPasses(), "")
+
+    # 待確認改回已確認：要有新的日期（不看節有沒有變）
+
+    def test_pending_back_to_confirmed_needs_new_date(self):
+        base = USE_CASE.replace(STATUS, PENDING)
+        self.commit(base)
+        for value in ("確認狀態：已確認", "確認狀態：已確認（使用者「好」）"):
+            with self.subTest(value=value):
+                text = self.edit(PENDING, value, base)
+                self.assertFailsWith(
+                    "確認狀態從待確認改回已確認卻沒有新的日期：{}:{}（附使用者確認的日期與原話，寫成{}）".format(
+                        REL, line_of(text, value), RECONFIRMED_HINT.format("確認狀態")))
+        self.edit(PENDING, "確認狀態：已確認（2026-12-14 使用者「好」）", base)
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_pending_with_date_back_to_confirmed(self):
+        # 待確認那一行已寫了日期：同一個日期要多出現一次
+        old = "確認狀態：待確認（變更：2026-12-14 第 2 步改寫）"
+        base = USE_CASE.replace(STATUS, old)
+        self.commit(base)
+        value = "確認狀態：已確認（2026-12-14 使用者「好」）"
+        text = self.edit(old, value, base)
+        self.assertFailsWith("確認狀態從待確認改回已確認卻沒有新的日期：{}:{}".format(REL, line_of(text, value)))
+        self.edit(old, "確認狀態：已確認（2026-12-14 第 2 步改寫；2026-12-14 使用者「好」）", base)
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_screen_pending_back_to_confirmed_needs_new_date(self):
+        base = USE_CASE.replace(SCREEN_OPEN, SCREEN_PENDING)
+        self.commit(base)
+        text = self.edit(SCREEN_PENDING, "畫面確認：已確認", base)
+        self.assertFailsWith("畫面確認從待確認改回已確認卻沒有新的日期：{}:{}".format(REL, line_of(text, "畫面確認：已確認")))
+        self.edit(SCREEN_PENDING, "畫面確認：已確認（2026-12-14 使用者「好」）", base)
+        self.assertEqual(self.assertPasses(), "")
+
+    def test_unconfirmed_to_confirmed_not_checked(self):
+        # 只管待確認改回已確認；未確認第一次標已確認不在這條
+        base = USE_CASE.replace(STATUS, "確認狀態：未確認")
+        self.commit(base)
+        self.edit("確認狀態：未確認", "確認狀態：已確認", base)
+        self.assertEqual(self.assertPasses(), "")
+
+    # 畫面：由畫面確認管，不看確認狀態；沒有畫面確認那一行時退回由確認狀態管
+
+    def test_no_screen_status_falls_back_to_status(self):
+        base = USE_CASE.replace(SCREEN_OPEN + "\n\n", "")
+        self.commit(base)
+        text = self.edit("| 選人 | 帳號清單 |", "| 選人 | 帳號清單與搜尋 |", base)
+        self.assertRedThenGreen("畫面", text)
+
+    def test_no_screen_status_and_unconfirmed_passes(self):
+        base = USE_CASE.replace(SCREEN_OPEN + "\n\n", "").replace(STATUS, "確認狀態：未確認")
+        self.commit(base)
+        self.edit("| 選人 | 帳號清單 |", "| 選人 | 帳號清單與搜尋 |", base)
+        self.assertEqual(self.assertPasses(), "")
+
     # 畫面：由畫面確認管，不看確認狀態
 
     def test_screen_unconfirmed_table_changed_passes(self):
