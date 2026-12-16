@@ -217,6 +217,76 @@ class PreCommitFrameworkTest(unittest.TestCase):
         code, out = self.pre_commit("try-repo", self.snapshot, "story-map-diagram", "--all-files")
         self.assertEqual(code, 0, out)
 
+    def test_ticket_format_landing_path_relative_to_repo_root(self):
+        # 框架在 repo 根目錄跑 hook，落點的路徑相對根目錄
+        rel = "docs/tasks/2026-12-17-結案.md"
+        head = "---\nstatus: closed\n---\n" + COMPLETE + "手冊：無\n最容易漏：無\n"
+        self.write(rel, head + "落點：\n- 改名 → docs/product/rules.md#R-1\n")
+        code, out = self.pre_commit("try-repo", self.snapshot, "ticket-format", "--files", rel)
+        self.assertNotEqual(code, 0, out)
+        self.assertIn("落點的檔不存在：docs/product/rules.md", out)
+
+        self.write("docs/product/rules.md", "# 規則\n")
+        code, out = self.pre_commit("try-repo", self.snapshot, "ticket-format", "--files", rel)
+        self.assertEqual(code, 0, out)
+
+    def test_spec_commit_ref_blocks_real_commit(self):
+        # 走真的 git commit：pre-commit install --hook-type commit-msg 後，訊息檔由 git 經框架傳給 hook
+        self.write(
+            ".pre-commit-config.yaml",
+            "repos:\n"
+            "  - repo: {}\n"
+            "    rev: {}\n"
+            "    hooks:\n"
+            "      - id: spec-commit-ref\n".format(self.snapshot, self.snapshot_rev),
+        )
+        self.write("a.feature", "Feature: x\n")
+        git(self.repo, "commit", "-q", "--no-verify", "-m", "初始")
+        code, out = self.pre_commit("install", "--hook-type", "commit-msg")
+        self.assertEqual(code, 0, out)
+
+        self.write("a.feature", "Feature: y\n")
+        r = subprocess.run(
+            ["git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "改 feature"],
+            cwd=self.repo, env=GIT_ENV, capture_output=True, text=True, check=False,
+        )
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("a.feature", r.stdout + r.stderr)
+
+        r = subprocess.run(
+            ["git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "改 feature（R-012）"],
+            cwd=self.repo, env=GIT_ENV, capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+        # 不動規格的 commit 不用帶編號
+        self.write("notes.md", "x\n")
+        r = subprocess.run(
+            ["git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "筆記"],
+            cwd=self.repo, env=GIT_ENV, capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_traceability_red_then_write_via_env_then_green(self):
+        self.write("docs/product/domain-model.md", "# 模型\n\n## 項目\n")
+        self.write("docs/product/use-cases/A-UC01-註冊.md", "# uc\n\n- 動到的實體與規則：項目、R-1\n")
+        self.write("a.feature", "@A-UC01\nFeature: 註冊\n  Scenario: 成功\n    Given x\n")
+        code, out = self.pre_commit("try-repo", self.snapshot, "traceability", "--all-files")
+        self.assertNotEqual(code, 0, out)
+        self.assertIn("docs/product/traceability.md 不存在", out)
+
+        env = dict(GIT_ENV, TRACEABILITY_WRITE="1")
+        r = subprocess.run(
+            [PRE_COMMIT, "try-repo", self.snapshot, "traceability", "--all-files"],
+            cwd=self.repo, env=env, capture_output=True, text=True, check=False,
+        )
+        with open(os.path.join(self.repo, "docs/product/traceability.md"), encoding="utf-8") as f:
+            self.assertIn("a.feature「成功」", f.read(), r.stdout + r.stderr)
+
+        git(self.repo, "add", "-A")
+        code, out = self.pre_commit("try-repo", self.snapshot, "traceability", "--all-files")
+        self.assertEqual(code, 0, out)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -65,3 +65,9 @@ authorized: 「就是變更和決定沒有同步到規格」「要」「這個�
 
 ## 進度
 - 13:26 session-window：派出 backend-dc-spec-landing
+- 13:35 backend-dc-spec-landing：三道檢查寫完：ticket-format 加落點、新 hook spec-commit-ref（commit-msg）、新 hook traceability；全部測試 413 條綠（含真 pre-commit 框架與真 git commit 的 commit-msg），本 repo pre-commit 綠
+- 13:35 backend-dc-spec-landing：驗收 3 在 faninsights origin/main 副本跑：領域模型沒有「項目成員」，對應的實體是「成員角色」，產出列 13 個 use case（AG-UC01 以外，如 PJ-UC01、PJ-UC02、PR-UC03）；換 PYTHONHASHSEED 連跑兩次 cmp 相同。faninsights 207 張單跑新 ticket-format 全綠
+- 13:35 backend-dc-spec-landing：暫定：檔名沒有日期的結案單不查落點（單子寫「檔名日期 12-17 起」，沒日期的舊檔不該被新規則弄紅）
+- 13:35 backend-dc-spec-landing：暫定：「落點：」有項目後遇到空行就停（落點寫在進度段裡時，後面的進度行不被當成落點而誤擋）
+- 13:35 backend-dc-spec-landing：暫定：spec-commit-ref 的 use case 編號用 [A-Z]+-UC\d+（跟 project-skeleton 一致，比單子寫的兩個字母寬）；merge commit 不查（git merge 也跑 commit-msg，不跳過會擋到帶進規格變更的 merge）；空行與行尾空白的變化不算動到
+- 13:35 backend-dc-spec-landing：暫定：反向索引的規則表連結欄認「對應規則」或「承接」（各項目都沒有叫「承接」的欄，faninsights 的檢查清單用「對應規則」）；場景的規則只認 @R- tag，Rule: 名稱裡的編號不算

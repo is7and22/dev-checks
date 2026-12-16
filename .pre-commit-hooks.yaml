@@ -1,6 +1,6 @@
 - id: ticket-format
   name: ticket-format（派工單必要項）
-  description: docs/tasks/ 的派工單要有「實際路徑：」「寫入端：」「驗收分派：」；2026-11-23 起的單另要「最容易漏」「手冊：」，範圍含後端又動到回傳時要「舊版 app 相容：」
+  description: docs/tasks/ 的派工單要有「實際路徑：」「寫入端：」「驗收分派：」；2026-11-23 起的單另要「最容易漏」「手冊：」，範圍含後端又動到回傳時要「舊版 app 相容：」；2026-12-17 起結案（status closed）的單要有「落點：」，列的檔要存在
   entry: ticket-format
   language: python
   files: ^docs/tasks/.*\.md$
@@ -38,3 +38,19 @@
   always_run: true
   pass_filenames: false
   stages: [pre-commit]
+
+- id: spec-commit-ref
+  name: spec-commit-ref（動到規格的 commit 帶編號）
+  description: commit 動到 use case、feature 或規則表時，訊息要帶單子檔名（2026-12-17-xxx）、規則編號（R-012）或 use case 編號（PR-UC03）；只改自動產生區塊的不算。要裝 commit-msg hook
+  entry: spec-commit-ref
+  language: python
+  stages: [commit-msg]
+  always_run: true
+
+- id: traceability
+  name: traceability（反向索引）
+  description: 從領域模型、use case 的「動到的實體與規則」、feature 的 @use case 與 @規則 標籤、規則表的對應規則欄產生 docs/product/traceability.md；跟檔案不同就失敗，TRACEABILITY_WRITE=1 時寫回
+  entry: traceability
+  language: python
+  always_run: true
+  pass_filenames: false

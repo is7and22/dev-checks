@@ -6,12 +6,16 @@ pre-commit 只把 `docs/tasks/` 下的 `.md`（`README.md` 除外）傳進來，
 - 所有單：「實際路徑：」「寫入端：」「驗收分派：」
 - 檔名日期 >= NEW_RULES_FROM 的單（檔名沒有日期的也算）再加：
   「最容易漏」、「手冊：」，以及範圍含後端且動到回傳時的「舊版 app 相容：」
+- 檔頭 `status: closed` 且檔名日期 >= LANDING_FROM 的單：「落點：」，
+  逐條「<一句> → <檔路徑>[#錨點]」或「<一句> → 不放：<理由>」，或整行「落點：無」；
+  列的檔路徑要存在（相對 --root）
 """
 
 import argparse
 import os
 import re
 import sys
+from urllib.parse import unquote
 
 # 檔名開頭 yyyy-mm-dd-。零補位的日期字串比大小就是比日期，故意用字串比，不轉成別的型別
 NEW_RULES_FROM = "2026-11-23"
@@ -33,6 +37,25 @@ NEW_REASONS = {
     MANUAL: "寫明使用者手冊要不要改、改哪篇；沒寫的話，功能上線了手冊還是舊的",
     OLD_APP: "範圍含後端又動到回傳或 OpenAPI 時，寫明還沒更新的舊版 app 收到新回應會怎樣；沒寫的話，舊 app 可能在正式環境壞掉",
 }
+
+# 落點：結案的單逐條列暫定與裁定落到哪個檔。檔名沒有日期的不查（只查檔名日期在門檻之後的）
+LANDING_FROM = "2026-12-17"
+LANDING = "落點："
+LANDING_HEADING = re.compile(r"^ {0,3}#{1,6}\s+落點\s*#*\s*$")
+LANDING_NONE = "無"
+NOT_PLACED = re.compile(r"^不放\s*[：:]\s*(.*)$")
+ARROW = "→"
+BULLET = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+(.*?)\s*$")
+FENCE = re.compile(r"^ {0,3}(```|~~~)")
+HEADING_LINE = re.compile(r"^ {0,3}#{1,6}(\s|$)")
+MD_LINK = re.compile(r"^\[[^\]]*\]\(\s*<?([^)>\s]+)>?[^)]*\)")
+# 路徑到第一個空白、#、全形或半形左括號為止
+PATH_TOKEN = re.compile(r"^[^\s#（(]+")
+LANDING_EXAMPLE = "- 只有一個 agent 不畫分頁 → agent/tests/features/agent_list.feature#單一 agent"
+LANDING_HINT = (
+    "結案的單要寫「落點：」，逐條列暫定與裁定落到哪個檔，例「{}」；不落的寫「<一句> → 不放：<理由>」；"
+    "沒有暫定與裁定寫一行「落點：無」".format(LANDING_EXAMPLE)
+)
 
 BACKEND_WORDS = ("backend", "後端")
 # 「範圍：」行前面可能有引用、清單、標題的記號，判斷前去掉
@@ -78,6 +101,121 @@ def new_rules_apply(filename):
     return m is None or m.group(1) >= NEW_RULES_FROM
 
 
+def front_matter_status(text):
+    """檔頭（第一行 `---` 到下一個 `---`）的 status 值，小寫；沒有檔頭或沒有 status 回傳 None。"""
+    lines = text.lstrip("\ufeff").splitlines()
+    if not lines or lines[0].strip() != "---":
+        return None
+    for line in lines[1:]:
+        if line.strip() == "---":
+            return None
+        key, sep, value = line.partition(":")
+        if sep and key.strip() == "status":
+            return value.strip().strip("'\"").lower()
+    return None
+
+
+def landing_applies(filename, text):
+    m = FILENAME_DATE.match(os.path.basename(filename))
+    return m is not None and m.group(1) >= LANDING_FROM and front_matter_status(text) == "closed"
+
+
+def _unfenced(text):
+    """回傳 [(行號, 行)]，跳過 code fence 裡的行（含 fence 本身）。"""
+    out, fence = [], None
+    for lineno, line in enumerate(text.lstrip("\ufeff").splitlines(), 1):
+        m = FENCE.match(line)
+        if fence is not None:
+            if m and m.group(1) == fence:
+                fence = None
+            continue
+        if m:
+            fence = m.group(1)
+            continue
+        out.append((lineno, line))
+    return out
+
+
+def landing_entries(text):
+    """找第一個「落點：」行或「## 落點」標題。
+
+    回傳 None（沒有）或 [(行號, 項目文字)]；「落點：無」回傳 []。
+    項目是冒號後的值，加上緊接著的清單項（第一項之前可以隔空行；有項目後遇到空行、
+    標題或其他不是清單的行就停；縮排的非清單行併進上一項）。
+    """
+    rows = _unfenced(text)
+    for k, (lineno, line) in enumerate(rows):
+        if LANDING_HEADING.match(line):
+            entries, value = [], None
+        else:
+            s = SCOPE_PREFIX.sub("", line.lstrip("\ufeff"))
+            if not s.startswith(LANDING):
+                continue
+            value = s[len(LANDING):].strip()
+            if value == LANDING_NONE:
+                return []
+            entries = [(lineno, value)] if value else []
+        for lineno2, line2 in rows[k + 1:]:
+            if not line2.strip():
+                if entries:
+                    # 已經有項目後遇到空行就停：落點寫在進度段裡時，後面的進度行不算落點
+                    break
+                continue
+            if HEADING_LINE.match(line2):
+                break
+            m = BULLET.match(line2)
+            if m:
+                entries.append((lineno2, m.group(1)))
+            elif entries and line2[:1] in (" ", "\t"):
+                entries[-1] = (entries[-1][0], entries[-1][1] + " " + line2.strip())
+            else:
+                break
+        if not entries and value is None:
+            # 「## 落點」底下只寫「無」
+            nxt = [l2.strip() for _, l2 in rows[k + 1:] if l2.strip()]
+            if nxt and nxt[0] == LANDING_NONE:
+                return []
+        return entries if entries else [(lineno, "")]
+    return None
+
+
+def landing_target(right):
+    """「→」右邊取出路徑；連結看目標，去掉反引號。"""
+    right = right.strip().replace("`", "")
+    m = MD_LINK.match(right)
+    if m:
+        return unquote(m.group(1).split("#", 1)[0])
+    m = PATH_TOKEN.match(right)
+    return m.group(0) if m else ""
+
+
+def landing_problems(filename, text, root):
+    entries = landing_entries(text)
+    if entries is None:
+        return ["{}: 結案的單缺「落點：」".format(filename), "  " + LANDING_HINT]
+    problems = []
+    for lineno, entry in entries:
+        where = "{}:{}".format(filename, lineno)
+        if ARROW not in entry:
+            shown = entry if entry else "（空的）"
+            problems.append("{} 落點這一條沒有「{}」：{}（寫成「<暫定或裁定一句> → <檔路徑>[#場景或規則編號]」或「<一句> → 不放：<理由>」）".format(where, ARROW, shown))
+            continue
+        left, right = entry.rsplit(ARROW, 1)
+        if not left.strip():
+            problems.append("{} 落點這一條箭頭前沒寫是哪個暫定或裁定：{}".format(where, entry))
+        m = NOT_PLACED.match(right.strip())
+        if m:
+            if not m.group(1).strip(" \t。．.；;，,"):
+                problems.append("{} 落點的「不放：」沒寫理由：{}".format(where, entry))
+            continue
+        target = landing_target(right)
+        if not target:
+            problems.append("{} 落點這一條箭頭後沒寫檔路徑：{}".format(where, entry))
+        elif not os.path.exists(os.path.join(root, target)):
+            problems.append("{} 落點的檔不存在：{}（路徑相對 repo 根目錄）".format(where, target))
+    return problems
+
+
 def missing_labels(text, new_rules=True):
     """回傳 text 裡缺的項目。標籤要在行首（可有前導空白），且後面有值。"""
     missing = [label for label, _ in REQUIRED_LABELS if not _has_label(text, label)]
@@ -95,8 +233,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(
         prog="ticket-format",
         description="檢查派工單有沒有「實際路徑：」「寫入端：」「驗收分派：」"
-        "「最容易漏」「手冊：」，範圍含後端又動到回傳時還要「舊版 app 相容：」。",
+        "「最容易漏」「手冊：」，範圍含後端又動到回傳時還要「舊版 app 相容：」；"
+        "結案的單另要「落點：」。",
     )
+    parser.add_argument("--root", default=".", help="repo 根目錄，落點的路徑相對它；預設目前目錄")
     parser.add_argument("filenames", nargs="*")
     args = parser.parse_args(argv)
 
@@ -112,6 +252,12 @@ def main(argv=None):
             failed = True
             print("{}: 不是 UTF-8，讀不了".format(filename))
             continue
+        if landing_applies(filename, text):
+            landing = landing_problems(filename, text, args.root)
+            if landing:
+                failed = True
+                for line in landing:
+                    print(line)
         missing = missing_labels(text, new_rules_apply(filename))
         if not missing:
             continue

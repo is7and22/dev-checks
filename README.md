@@ -8,13 +8,89 @@
 
 | hook id | 擋什麼 | 狀態 |
 |---|---|---|
-| `ticket-format` | `docs/tasks/` 裡的派工單缺必要的行：「實際路徑：」「寫入端：」「驗收分派：」。檔名日期 2026-11-23 起（或檔名沒有日期）的單另要「最容易漏」一段或一行、「手冊：」，以及「範圍：」行含 backend／後端且內文含 OpenAPI、回傳或新欄位時的「舊版 app 相容：」 | 有 |
+| `ticket-format` | `docs/tasks/` 裡的派工單缺必要的行：「實際路徑：」「寫入端：」「驗收分派：」。檔名日期 2026-11-23 起（或檔名沒有日期）的單另要「最容易漏」一段或一行、「手冊：」，以及「範圍：」行含 backend／後端且內文含 OpenAPI、回傳或新欄位時的「舊版 app 相容：」。檔名日期 2026-12-17 起、檔頭 `status: closed` 的單另要「落點：」，列的檔要存在；細節見下面 | 有 |
 | `forbidden-text` | repo 裡出現不該出現的字串，例如另一個 repo 的路徑或內部連結語法。字串由引用的項目用 `args` 給 | 有 |
 | `project-skeleton` | 項目骨架缺了或放錯地方。必要的檔與目錄、宣告了的選配、README 的「目錄」標題與驗收文件指標行、submodule 釘 tag、資料夾名只用英文、不蓋掉 dev 命名空間、feature 檔的 use case 標記、use case 的目標層級行與確認狀態的值、已確認的 use case 或畫面改了需求段落（畫面只比表格）要改確認的那一行、已確認的 use case 沒有未決問題、有測試資料、動到的實體都在領域模型、use case 邏輯、已確認 use case 的主流程與每個例外都對到場景、compose 自建服務的 `OTEL_SERVICE_NAME`；細節見下一節 | 有 |
 | `story-map-diagram` | `docs/product/story-map.md` 的故事地圖（`docs/product/story-map.svg`）與各 use case 檔的流程圖，跟功能表、角色地圖、use case 檔、feature 檔算出來的不同，或還沒產生；功能表有的功能，角色地圖對應的格子沒列；細節見下面 | 有 |
+| `spec-commit-ref` | commit 動到 use case、feature 或規則表，訊息卻沒帶單子檔名、規則編號或 use case 編號；commit-msg 階段跑，細節見下面 | 有 |
+| `traceability` | `docs/product/traceability.md`（反向索引：實體與規則被哪些 use case、場景、檢查碰到）跟領域模型、use case、feature、規則表算出來的不同，或還沒產生；細節見下面 | 有 |
 | `commit-identity` | commit 的作者或提交者 email 不在允許清單，例如沒設 `user.email` 時 git 用的本機預設身分。清單由引用的項目用 `args` 給；細節見下面 | 有 |
 
 每支檢查都附會紅的測試：放一份違規的檔，確認檢查擋下並說出缺什麼。
+
+### ticket-format 的落點
+
+暫定與使用者裁定只寫在單子進度時，規格與測試都沒有它，之後改程式的人看不到。所以結案的單要列出每條暫定與裁定落到哪個檔。
+
+- 對象：檔名開頭日期 2026-12-17 起，且檔頭（第一行 `---` 到下一個 `---`）`status: closed` 的單。檔名沒有日期、日期在門檻之前、還沒結案的不查，舊單不會被弄紅
+- 寫法：一行以「落點：」開頭（前面可以有 `- `、`> `、`#`），或一節 `## 落點`。全形冒號，半形不算；code fence 裡的不算；句中提到的不算
+- 項目：「落點：」後面的值，加上緊接著的清單項（第一項之前可以隔空行；有項目以後遇到空行、標題或不是清單的行就停，所以寫在進度段裡時後面的進度行不會被當成落點）。每一項是下面兩種之一：
+  - `<暫定或裁定一句> → <檔路徑>[#場景名或規則編號]`：路徑相對 repo 根目錄（`--root`，預設目前目錄，pre-commit 從根目錄跑），要存在。路徑到第一個空白、`#` 或括號為止；反引號去掉；Markdown 連結看連結目標。錨點不查
+  - `<一句> → 不放：<理由>`：純實作細節這類不落到規格的，理由不能空
+- 沒有暫定與裁定：整行「落點：無」，或 `## 落點` 底下一行「無」
+- 一句裡有箭頭時取最後一個「→」切
+
+```md
+## 落點
+
+- 只有一個 agent 不畫分頁 → agent/tests/features/agent_list.feature#單一 agent
+- 只停用不刪除 → docs/product/domain-model.md#帳號
+- 按鈕用灰色 → 不放：純實作細節，畫面規格沒有顏色
+```
+
+訊息：「<檔>: 結案的單缺「落點：」」「<檔>:<行> 落點的檔不存在：<路徑>（路徑相對 repo 根目錄）」「<檔>:<行> 落點這一條沒有「→」：…」「…箭頭前沒寫是哪個暫定或裁定…」「…箭頭後沒寫檔路徑…」「…「不放：」沒寫理由…」。範例檔在 `tests/fixtures/ticket-landing/`。
+
+### spec-commit-ref
+
+改規格的 commit 帶上為什麼改：之後的人從 `git log` 找得回單子或規則。
+
+- 規格檔：`docs/product/use-cases/` 底下的檔、任何目錄的 `*.feature`、規則表。規則表預設 `docs/agents/*/rules*.md` 與 `agent/tests/*/checks.md`；項目的路徑不同時用 `--rules-table <glob>` 給（可給多次，給了就取代預設）。`*` 不跨目錄，`**` 跨
+- 動到：要 commit 的版本（index）跟 HEAD 比，新檔、刪檔都算。自動產生的區塊（`<!-- <名稱>：自動產生 …` 到 `<!-- /<名稱> -->`，例如 story-map-diagram 的流程圖）、空行、行尾空白的變化不算，所以重產地圖不用帶編號
+- 訊息要含下面任一個：單子檔名的日期與主題（`2026-12-17-spec-landing`，只有日期不算）、規則編號（`R-012`、`AIDE-R-024`）、use case 編號（`PR-UC03`）。`#` 開頭的註解行與 `git commit -v` 剪刀線以下的 diff 不算
+- 不查：merge commit（有 `MERGE_HEAD` 時；帶進來的 commit 各自查過）、只動規格以外的檔
+- 已知限制：`git commit --amend` 只看這次相對 HEAD 多改的部分，原 commit 已經動過的規格不再查
+
+```yaml
+      - id: spec-commit-ref
+        # 規則表在別處時才給；給了就取代預設
+        args: [--rules-table, "docs/agents/*/*/rules*.md", --rules-table, "agent/tests/*/checks.md"]
+```
+
+這支在 commit-msg 階段跑，`pre-commit install` 預設只裝 pre-commit 階段，要另裝：
+
+```sh
+pre-commit install --hook-type commit-msg
+```
+
+或在 `.pre-commit-config.yaml` 頂層寫 `default_install_hook_types: [pre-commit, commit-msg]`，之後 `pre-commit install` 兩個都裝。沒收到訊息檔（裝錯階段）時回 2 並印出這段。CI 跑 `pre-commit run --all-files` 是 pre-commit 階段，不會跑這支。
+
+### traceability
+
+從已經寫在別處的連結產生反向索引 `docs/product/traceability.md`：一個實體或規則一節，列碰到它的 use case、feature 場景、規則與檢查。不手寫，只由 hook 寫。
+
+讀這些東西：
+
+- `docs/product/domain-model.md`：code fence 外每個 `## ` 標題是一個實體，照出現順序；該節（到下一個 `#`、`##`）裡出現的規則編號是它的規則
+- `docs/product/use-cases/<編號>-<名稱>.md`：code fence 外第一行「動到的實體與規則：」，切法同 project-skeleton（頓號、逗號、分號分隔，括號裡不切，實體寫全名或括號前的名稱都認）。不看確認狀態
+- `git ls-files '*.feature'` 的場景：tag 算法同 project-skeleton（Feature、Rule、場景、Examples）。`@<use case 編號>` 連到那份 use case，`@R-<數字>`（前面可以接 `AIDE-` 這類前綴）連到規則。`Rule:` 名稱裡寫的編號不算，要寫成 tag。沒追蹤的 feature 檔不算
+- 規則表（預設同 spec-commit-ref，`--rules-table` 換）：表頭有「對應規則」或「承接」欄的表，每列第一欄是檢查編號，那一欄的規則編號都連到它。沒有規則表、沒有這種欄的項目略過，不會紅
+
+產出：
+
+- 「## 實體」：每個實體一節，列它的規則，再列碰到它的 use case，每個 use case 底下列標了它的場景
+- 「## 規則」：每個出現過的規則編號一節，列有它的實體、列了它的 use case、標了它的場景、對應它的檢查
+- 排序固定：實體照領域模型；use case 與規則照編號，前綴相同時比數字（`R-9` 在 `R-10` 前）；場景照檔名再照檔裡的順序；檢查照規則表路徑再照編號。換機器、重跑輸出都相同
+- 同一個編號在不同規則表（例 backend 與 agent 各有 R-001）當成同一條，不分
+- 引用了模型沒有的實體不列，由 project-skeleton 擋，這裡不重複報
+
+預設只比對，不同或還不存在就失敗並印出更新指令；沒有 `docs/product/domain-model.md` 的項目直接通過。更新（同 story-map-diagram，要帶 `--all-files`）：
+
+```sh
+TRACEABILITY_WRITE=1 pre-commit run traceability --all-files
+git add docs/product/traceability.md
+```
+
+範例檔在 `tests/fixtures/traceability/`，`expected-traceability.md` 是它的產出。
 
 ### project-skeleton
 
@@ -332,11 +408,14 @@ repos:
       - id: story-map-diagram
       - id: commit-identity
         args: [--email, you@example.com]
+      - id: spec-commit-ref
+      - id: traceability
 ```
 
 ```sh
-pre-commit install            # 裝成 git pre-commit
-pre-commit run --all-files    # CI 與手動全掃
+pre-commit install                          # 裝成 git pre-commit
+pre-commit install --hook-type commit-msg   # spec-commit-ref 用
+pre-commit run --all-files                  # CI 與手動全掃
 ```
 
 接了 `commit-identity` 的項目，CI 跑 pre-commit 的那一步要設環境變數 `SKIP: commit-identity`：CI 的 runner 沒設身分，不略過一定紅。
