@@ -1,3 +1,11 @@
+---
+type: ticket
+status: dispatched
+session: backend-dc-spec-landing
+repo: dev-checks
+maps_to: [賦能]
+dispatched_at: 2026-12-16T13:26:14
+---
 # 暫定與裁定落回規格：落點行、規格 commit 帶編號、反向索引
 
 主題歸：mini-16 (3)（協調 session 名稱，回報與提問用 SendMessage 傳給它）
@@ -56,3 +64,4 @@ authorized: 「就是變更和決定沒有同步到規格」「要」「這個�
 4. dev-checks 全部測試與 pre-commit 綠；併 main 並 push，傳 [完成] 後停
 
 ## 進度
+- 13:26 session-window：派出 backend-dc-spec-landing
