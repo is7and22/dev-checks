@@ -110,6 +110,24 @@ class TraceabilityTest(unittest.TestCase):
             os.remove(self.path(OUTPUT))
         self.assertEqual(outputs, {self.expected})
 
+    def test_tied_codes_sort_the_same_across_hash_seeds(self):
+        # R-012 與 R-12、PJ-UC2 與 PJ-UC02 的數字相同：排序不能落回 set 的順序
+        self.write("docs/product/domain-model.md", self.read("docs/product/domain-model.md").replace(
+            "（R-102）", "（R-102、R-012、R-12、R-0012）"))
+        self.write("agent/tests/aide/checks.md", self.read("agent/tests/aide/checks.md")
+                   + "\n| 檢查 ID | 對應規則 |\n|---|---|\n| C-1 | R-12 |\n| C-01 | R-12 |\n| C-001 | R-12 |\n")
+        outputs = set()
+        for seed in ("1", "2", "3", "4", "5", "6"):
+            env = dict(GIT_ENV, PYTHONHASHSEED=seed, PYTHONPATH=REPO_ROOT)
+            subprocess.run(
+                [sys.executable, "-m", "checks.traceability", "--root", self.repo, "--write"],
+                cwd=REPO_ROOT, env=env, check=True, capture_output=True,
+            )
+            outputs.add(self.read(OUTPUT))
+            os.remove(self.path(OUTPUT))
+        self.assertEqual(len(outputs), 1)
+        self.assertIn("- 規則：R-0012、R-012、R-12、R-102", outputs.pop())
+
     def test_project_without_rules_table_or_features(self):
         os.remove(self.path("agent/tests/aide/checks.md"))
         self.git("rm", "-q", "--cached", "-r", ".")

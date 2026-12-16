@@ -339,6 +339,11 @@ class LandingRulesTest(unittest.TestCase):
             "落點後是進度行": "落點：無\n\n## 進度\n- 10:00 結案\n",
             "空行後的清單不算": "落點：改名 → docs/product/規則.md\n\n- 10:00 結案：不是落點\n",
             "code fence 裡的不算": "```\n落點：\n```\n落點：無\n",
+            "無加句號": "落點：無。\n",
+            "無加括號": "落點：無（這張沒有暫定）\n",
+            "標題下清單無": "## 落點\n\n- 無\n",
+            "路徑後接中文標點": "落點：\n- 改名 → docs/product/規則.md。\n- 改色 → docs/product/規則.md，第 2 條\n- 改字 → docs/product/規則.md、另一份\n",
+            "子清單是說明": "落點：\n- 改名 → docs/product/規則.md\n  - 理由：使用者說的\n- 改色 → 不放：實作\n",
         }
         for label, body in ok.items():
             with self.subTest(label=label):
@@ -357,6 +362,9 @@ class LandingRulesTest(unittest.TestCase):
             "只在 fence 裡": ("```\n落點：無\n```\n", "結案的單缺「落點：」"),
             "標題下空的": ("## 落點\n\n## 進度\n", "沒有「→」"),
             "句中提到不算": ("要寫「落點：無」\n", "結案的單缺「落點：」"),
+            "無後面接別的話": ("落點：無法落地\n", "沒有「→」"),
+            "絕對路徑": ("落點：\n- 改名 → /etc/hosts\n", "要相對 repo 根目錄、在 repo 裡：/etc/hosts"),
+            "跑出 repo": ("落點：\n- 改名 → ../外面.md\n", "要相對 repo 根目錄、在 repo 裡：../外面.md"),
         }
         for label, (body, expected) in bad.items():
             with self.subTest(label=label):
@@ -387,6 +395,11 @@ class LandingRulesTest(unittest.TestCase):
             with self.subTest(name=name, status=status):
                 code, out = self.check(closed("## 進度\n", status), name)
                 self.assertEqual(code, expected, out)
+
+    def test_label_hint_only_when_labels_missing(self):
+        code, out = self.check(closed("## 進度\n"))
+        self.assertEqual(code, 1)
+        self.assertNotIn("每行寫在行首", out)
 
     def test_status_outside_front_matter_does_not_count(self):
         text = "# 單\n\nstatus: closed\n" + COMPLETE

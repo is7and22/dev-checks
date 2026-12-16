@@ -238,11 +238,14 @@ class PreCommitFrameworkTest(unittest.TestCase):
             "  - repo: {}\n"
             "    rev: {}\n"
             "    hooks:\n"
-            "      - id: spec-commit-ref\n".format(self.snapshot, self.snapshot_rev),
+            "      - id: spec-commit-ref\n"
+            "      - id: forbidden-text\n"
+            "        args: [--pattern, SECRETX]\n"
+            "      - id: traceability\n".format(self.snapshot, self.snapshot_rev),
         )
         self.write("a.feature", "Feature: x\n")
         git(self.repo, "commit", "-q", "--no-verify", "-m", "初始")
-        code, out = self.pre_commit("install", "--hook-type", "commit-msg")
+        code, out = self.pre_commit("install", "--hook-type", "pre-commit", "--hook-type", "commit-msg")
         self.assertEqual(code, 0, out)
 
         self.write("a.feature", "Feature: y\n")
@@ -253,8 +256,9 @@ class PreCommitFrameworkTest(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("a.feature", r.stdout + r.stderr)
 
+        # 其他 hook 不在 commit-msg 階段跑：forbidden-text 不掃 commit 訊息
         r = subprocess.run(
-            ["git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "改 feature（R-012）"],
+            ["git", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "改 feature（R-012）SECRETX"],
             cwd=self.repo, env=GIT_ENV, capture_output=True, text=True, check=False,
         )
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

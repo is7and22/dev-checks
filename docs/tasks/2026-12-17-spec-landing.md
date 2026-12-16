@@ -71,3 +71,7 @@ authorized: 「就是變更和決定沒有同步到規格」「要」「這個�
 - 13:35 backend-dc-spec-landing：暫定：「落點：」有項目後遇到空行就停（落點寫在進度段裡時，後面的進度行不被當成落點而誤擋）
 - 13:35 backend-dc-spec-landing：暫定：spec-commit-ref 的 use case 編號用 [A-Z]+-UC\d+（跟 project-skeleton 一致，比單子寫的兩個字母寬）；merge commit 不查（git merge 也跑 commit-msg，不跳過會擋到帶進規格變更的 merge）；空行與行尾空白的變化不算動到
 - 13:35 backend-dc-spec-landing：暫定：反向索引的規則表連結欄認「對應規則」或「承接」（各項目都沒有叫「承接」的欄，faninsights 的檢查清單用「對應規則」）；場景的規則只認 @R- tag，Rule: 名稱裡的編號不算
+- 13:44 backend-dc-spec-landing：diff 審查：唯讀子代理；本 repo 沒有 CLAUDE.md 也沒指定審查 skill（收尾規則寫技術 skill 無，照 ruff 與既有測試），所以沒載 skill。必修 2 已修：(1) 裝 commit-msg 後沒寫 stages 的 hook 會在 commit-msg 階段再跑、forbidden-text 掃到 commit 訊息而擋 commit → ticket-format、forbidden-text、project-skeleton、story-map-diagram、traceability 加 stages [pre-commit, pre-push, manual]，框架測試驗訊息含 pattern 也能 commit（加回 commit-msg 會紅）；(2) 反向索引編號數字相同（R-012 與 R-12）時排序落回 set 順序、換 hash seed 輸出不同 → 排序 key 加原字串，補六個 seed 的測試。可修 6 已修：落點路徑停在中文標點、「無」可接句號或括號、子清單不算一條、只錯落點時不印標籤提示、絕對路徑與跑出 repo 擋、補 staged 與工作目錄不同的測試。不修 3：amend 限制（README 已寫）、use case 用 listdir 跟 story-map-diagram 一致、ruff UP032 是既有風格
+- 13:44 backend-dc-spec-landing：全部測試 407 條綠，本 repo pre-commit 綠；ruff（不含 UP）新檔全綠
+- 13:44 backend-dc-spec-landing：暫定：既有四支 hook 加 stages [pre-commit, pre-push, manual]（新 commit-msg hook 帶出的副作用；保留 pre-push 與 manual，只排除訊息階段）
+- 13:44 backend-dc-spec-landing：協調注意：pyproject 版本沒動（打 tag 由協調決定）；各項目升版後要 pre-commit install --hook-type commit-msg 或設 default_install_hook_types，spec-commit-ref 才會跑；faninsights 的規則表在 docs/agents/aide/spec-r2/，預設路徑抓不到，要給 --rules-table

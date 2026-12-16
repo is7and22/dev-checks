@@ -42,15 +42,16 @@ NEW_REASONS = {
 LANDING_FROM = "2026-12-17"
 LANDING = "落點："
 LANDING_HEADING = re.compile(r"^ {0,3}#{1,6}\s+落點\s*#*\s*$")
-LANDING_NONE = "無"
 NOT_PLACED = re.compile(r"^不放\s*[：:]\s*(.*)$")
 ARROW = "→"
 BULLET = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+(.*?)\s*$")
 FENCE = re.compile(r"^ {0,3}(```|~~~)")
 HEADING_LINE = re.compile(r"^ {0,3}#{1,6}(\s|$)")
 MD_LINK = re.compile(r"^\[[^\]]*\]\(\s*<?([^)>\s]+)>?[^)]*\)")
-# 路徑到第一個空白、#、全形或半形左括號為止
-PATH_TOKEN = re.compile(r"^[^\s#（(]+")
+# 路徑到第一個空白、#、括號或中文標點為止
+PATH_TOKEN = re.compile(r"^[^\s#（(、，,。；;：]+")
+# 「落點：無」：「無」後面可以接句號或括號說明
+NONE_VALUE = re.compile(r"^無\s*(?:[。.]|[（(].*[）)])?\s*[。.]?$")
 LANDING_EXAMPLE = "- 只有一個 agent 不畫分頁 → agent/tests/features/agent_list.feature#單一 agent"
 LANDING_HINT = (
     "結案的單要寫「落點：」，逐條列暫定與裁定落到哪個檔，例「{}」；不落的寫「<一句> → 不放：<理由>」；"
@@ -141,7 +142,8 @@ def landing_entries(text):
 
     回傳 None（沒有）或 [(行號, 項目文字)]；「落點：無」回傳 []。
     項目是冒號後的值，加上緊接著的清單項（第一項之前可以隔空行；有項目後遇到空行、
-    標題或其他不是清單的行就停；縮排的非清單行併進上一項）。
+    標題或其他不是清單的行就停；縮排的非清單行併進上一項，比上一項縮排深的子清單略過）。
+    「無」後面可以接句號或括號說明；「## 落點」底下只有一項「- 無」也算沒有。
     """
     rows = _unfenced(text)
     for k, (lineno, line) in enumerate(rows):
@@ -152,9 +154,10 @@ def landing_entries(text):
             if not s.startswith(LANDING):
                 continue
             value = s[len(LANDING):].strip()
-            if value == LANDING_NONE:
+            if NONE_VALUE.match(value):
                 return []
-            entries = [(lineno, value)] if value else []
+            # 第三個值是清單項的縮排；冒號後的值當成縮排 -1，底下的清單都不算子清單
+            entries = [(lineno, value, -1)] if value else []
         for lineno2, line2 in rows[k + 1:]:
             if not line2.strip():
                 if entries:
@@ -164,18 +167,25 @@ def landing_entries(text):
             if HEADING_LINE.match(line2):
                 break
             m = BULLET.match(line2)
+            indent = len(line2) - len(line2.lstrip())
+            if m and entries and 0 <= entries[-1][2] < indent:
+                # 比上一條縮排深的子清單是那一條的說明，不算一條落點
+                continue
             if m:
-                entries.append((lineno2, m.group(1)))
+                entries.append((lineno2, m.group(1), indent))
             elif entries and line2[:1] in (" ", "\t"):
-                entries[-1] = (entries[-1][0], entries[-1][1] + " " + line2.strip())
+                entries[-1] = (entries[-1][0], entries[-1][1] + " " + line2.strip(), entries[-1][2])
             else:
                 break
+        if value is None and len(entries) == 1 and NONE_VALUE.match(entries[0][1]):
+            # 「## 落點」底下一項「- 無」
+            return []
         if not entries and value is None:
             # 「## 落點」底下只寫「無」
             nxt = [l2.strip() for _, l2 in rows[k + 1:] if l2.strip()]
-            if nxt and nxt[0] == LANDING_NONE:
+            if nxt and NONE_VALUE.match(nxt[0]):
                 return []
-        return entries if entries else [(lineno, "")]
+        return [(n, e) for n, e, _ in entries] if entries else [(lineno, "")]
     return None
 
 
@@ -209,8 +219,11 @@ def landing_problems(filename, text, root):
                 problems.append("{} 落點的「不放：」沒寫理由：{}".format(where, entry))
             continue
         target = landing_target(right)
+        inside = os.path.realpath(os.path.join(root, target)).startswith(os.path.realpath(root) + os.sep)
         if not target:
             problems.append("{} 落點這一條箭頭後沒寫檔路徑：{}".format(where, entry))
+        elif os.path.isabs(target) or not inside:
+            problems.append("{} 落點的路徑要相對 repo 根目錄、在 repo 裡：{}".format(where, target))
         elif not os.path.exists(os.path.join(root, target)):
             problems.append("{} 落點的檔不存在：{}（路徑相對 repo 根目錄）".format(where, target))
     return problems
@@ -242,6 +255,7 @@ def main(argv=None):
 
     reasons = dict(REQUIRED_LABELS, **NEW_REASONS)
     failed = False
+    labels_missing = False
     for filename in args.filenames:
         if os.path.basename(filename) == "README.md":
             continue
@@ -261,11 +275,11 @@ def main(argv=None):
         missing = missing_labels(text, new_rules_apply(filename))
         if not missing:
             continue
-        failed = True
+        failed = labels_missing = True
         print("{}: 缺 {}".format(filename, "、".join("「{}」".format(m) for m in missing)))
         for label in missing:
             print("  {} {}".format(label, reasons[label]))
-    if failed:
+    if labels_missing:
         print("每行寫在行首、用全形冒號「：」。不適用時寫「不適用（理由）」。")
     return 1 if failed else 0
 

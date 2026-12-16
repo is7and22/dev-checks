@@ -44,8 +44,8 @@ CODE_KEY = re.compile(r"(\d+)")
 
 
 def code_key(code):
-    """PR-UC9 排在 PR-UC10 前；R-9 排在 R-10 前。"""
-    return [int(p) if p.isdigit() else p for p in CODE_KEY.split(code)]
+    """PR-UC9 排在 PR-UC10 前；R-9 排在 R-10 前。數字相同（R-012 與 R-12）再比原字串，不讓 set 的順序決定。"""
+    return [int(p) if p.isdigit() else p for p in CODE_KEY.split(code)], code
 
 
 def unfenced(text):

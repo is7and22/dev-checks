@@ -169,6 +169,22 @@ class SpecCommitRefTest(unittest.TestCase):
             f.write("  Scenario: 沒 add\n")
         self.assertEqual(self.run_hook("改\n")[0], 0)
 
+    def test_staged_version_is_judged_not_working_tree(self):
+        path = os.path.join(self.repo, FEATURE)
+        # stage 只改空白，工作目錄再改內容：要 commit 的是 staged 版，放行
+        self.edit(FEATURE, "Given 有一列", "Given 有一列  ")
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("  Scenario: 沒 stage 的內容\n")
+        self.assertEqual(self.run_hook("排版\n")[0], 0)
+        # 反過來：stage 改內容，工作目錄改回原樣，照樣擋
+        self.git("reset", "-q", "--hard")
+        self.edit(FEATURE, "Given 有一列", "Given 有兩列")
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text.replace("Given 有兩列", "Given 有一列"))
+        self.assertEqual(self.run_hook("改\n")[0], 1)
+
     def test_merge_in_progress_is_skipped(self):
         self.edit(FEATURE, "Given 有一列", "Given 有兩列")
         git_dir = os.path.join(self.repo, ".git")
